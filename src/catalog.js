@@ -1,4 +1,8 @@
-import { compareVersions } from "./manifest.js";
+import { promises as fs } from "node:fs";
+import path from "node:path";
+import { compareVersions, validateManifest } from "./manifest.js";
+import { computeSkillDigests } from "./integrity.js";
+import { createSkillAttestation } from "./attestation.js";
 
 const DEFAULT_ALLOWED_HOSTS = ["raw.githubusercontent.com"];
 const MAX_ENTRIES = 1000;
@@ -204,4 +208,74 @@ export function findCatalogUpdates(catalog, installedSkills) {
       };
     })
     .sort((a, b) => a.id.localeCompare(b.id));
+}
+
+
+/**
+ * Build one signed catalog record from a local Skill directory.
+ * The URL is metadata only; this function does not create or upload an archive.
+ */
+export async function createCatalogEntry({
+  skillDirectory,
+  packageUrl,
+  keyId,
+  privateKey,
+  allowedHosts = DEFAULT_ALLOWED_HOSTS,
+  issuedAt
+} = {}) {
+  if (typeof skillDirectory !== "string" || !skillDirectory.trim()) {
+    throw new TypeError("skillDirectory is required");
+  }
+  const hostSet = new Set(allowedHosts.map(host => host.toLowerCase()));
+  const url = validateHttpsUrl(packageUrl, hostSet, "packageUrl");
+  const directory = path.resolve(skillDirectory);
+  const stat = await fs.lstat(directory);
+  if (!stat.isDirectory() || stat.isSymbolicLink()) {
+    throw new Error("Skill source must be a real directory");
+  }
+  let manifest;
+  try {
+    manifest = JSON.parse(await fs.readFile(path.join(directory, "skill.json"), "utf8"));
+  } catch {
+    throw new Error("Skill source must contain a valid skill.json manifest");
+  }
+  const validation = validateManifest(manifest);
+  if (!validation.valid) {
+    throw new Error(`Invalid Skill manifest: ${validation.errors.join("; ")}`);
+  }
+  const digests = await computeSkillDigests(directory);
+  const attestation = createSkillAttestation({
+    keyId,
+    privateKey,
+    skillId: manifest.id,
+    version: manifest.version,
+    ...digests,
+    ...(issuedAt ? { issuedAt } : {})
+  });
+  return {
+    id: manifest.id,
+    name: manifest.name,
+    version: manifest.version,
+    description: manifest.description,
+    packageUrl: url.href,
+    packageDigest: digests.packageDigest,
+    manifestDigest: digests.manifestDigest,
+    attestation
+  };
+}
+
+/** Validate and construct a schemaVersion 1 catalog document for publishing. */
+export function createCatalogDocument(entries, { allowedHosts = DEFAULT_ALLOWED_HOSTS } = {}) {
+  if (!Array.isArray(entries) || entries.length > MAX_ENTRIES) {
+    throw new TypeError("entries must be an array with at most 1000 records");
+  }
+  const hostSet = new Set(allowedHosts.map(host => host.toLowerCase()));
+  const seen = new Set();
+  const validated = entries.map(raw => {
+    const entry = validateEntry(raw, hostSet);
+    if (seen.has(entry.id)) throw new Error(`Duplicate Skill ID in catalog: ${entry.id}`);
+    seen.add(entry.id);
+    return entry;
+  });
+  return { schemaVersion: 1, entries: validated };
 }
