@@ -26,7 +26,7 @@ test("install records privacy-preserving provenance and current package digests"
   const record = await registry.getProvenance(installed.id);
   assert.equal(record.status, "recorded");
   assert.equal(record.provenance.sourceType, "local-directory");
-  assert.equal(record.provenance.registryVersion, "0.4.0");
+  assert.equal(record.provenance.registryVersion, "0.5.0");
   assert.equal(record.provenance.packageDigest, installed.digest);
   assert.match(record.provenance.manifestDigest, /^[a-f0-9]{64}$/);
   assert.equal(record.provenanceMatchesCurrent, true);
