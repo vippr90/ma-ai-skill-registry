@@ -8,7 +8,7 @@ import { computeSkillDigests } from "./integrity.js";
 const STATE_FILE = ".ma-registry.json";
 const INTEGRITY_FILE = ".ma-integrity.json";
 const ID_RE = /^[a-z0-9]+(?:[.-][a-z0-9]+)*$/;
-const REGISTRY_VERSION = "0.4.0";
+const REGISTRY_VERSION = "0.5.0";
 
 async function readJson(file) {
   return JSON.parse(await fs.readFile(file, "utf8"));
