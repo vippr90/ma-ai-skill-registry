@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { promises as fs } from "node:fs";
 import path from "node:path";
 import { validateManifest } from "./manifest.js";
+import { evaluateSkillDirectory } from "./evaluator.js";
 
 const STATE_FILE = ".ma-registry.json";
 const INTEGRITY_FILE = ".ma-integrity.json";
@@ -97,16 +98,24 @@ export class SkillRegistry {
     const actual = await digestDirectory(path.join(this.root, id));
     return { valid: actual === item.digest, expected: item.digest, actual };
   }
-  async enable(id, { trust = false, expectedDigest } = {}) {
+  async evaluate(id) {
+    const item = await this.get(id);
+    if (!item) throw new Error(`Skill not installed: ${id}`);
+    return evaluateSkillDirectory(path.join(this.root, id));
+  }
+  async enable(id, { trust = false, expectedDigest, acceptFindings = false } = {}) {
     if (trust !== true) throw new Error("Explicit trust confirmation is required");
     if (typeof expectedDigest !== "string" || !/^[a-f0-9]{64}$/.test(expectedDigest)) throw new Error("A reviewed SHA-256 expectedDigest is required");
     const check = await this.verify(id);
     if (!check.valid || check.actual !== expectedDigest) throw new Error("Integrity verification failed; refusing to enable");
+    const evaluation = await this.evaluate(id);
+    if (evaluation.verdict === "blocked") throw new Error("Static evaluation blocked this Skill; critical indicators must be removed");
+    if (evaluation.verdict === "review-required" && acceptFindings !== true) throw new Error("Static evaluation requires human review; pass acceptFindings: true only after reviewing the findings");
     const state = await this.#state();
     state.skills[id].enabled = true;
     state.skills[id].trustedAt = new Date().toISOString();
     await this.#save(state);
-    return { id, enabled: true, digest: check.actual };
+    return { id, enabled: true, digest: check.actual, evaluation };
   }
   async disable(id) {
     const state = await this.#state();

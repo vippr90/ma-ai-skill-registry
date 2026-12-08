@@ -1,60 +1,40 @@
 # MA-AI Skill Registry
 
-A zero-runtime-dependency Node.js library for validating, cataloguing, installing, and managing trusted MA-AI Skills.
+A zero-runtime-dependency Node.js library for validating, evaluating, cataloguing, installing, and managing MA-AI Skills.
 
-> **Security boundary:** a valid manifest or SHA-256 digest does not make code safe. Skills are data packages until a human explicitly reviews and enables them. This registry does not execute skill code and is not a sandbox.
+> **Security boundary:** a valid manifest or SHA-256 digest does not make code safe. Skills remain disabled until a human explicitly reviews and enables them. The registry does not execute Skill code and is not a sandbox.
 
 ## Requirements
 - Node.js 20+
 - No runtime dependencies
 
 ## Quick start
-```bash
-npm test
-```
+Run `npm test`.
 
-Create a package directory containing `skill.json`:
-```json
-{
-  "schemaVersion": 1,
-  "id": "ma.example.hello",
-  "name": "Hello Skill",
-  "version": "1.0.0",
-  "description": "A minimal example skill.",
-  "author": "MA",
-  "license": "MIT",
-  "entry": "SKILL.md",
-  "runtime": { "name": "ma-ai", "version": ">=0.1.0" },
-  "capabilities": ["text.read"],
-  "permissions": [],
-  "tags": ["example"]
-}
-```
-
-Then use the API:
+## Static evaluation (v0.2)
 ```js
-import { SkillRegistry } from "ma-ai-skill-registry";
-const registry = new SkillRegistry("./skills");
-const result = await registry.install("./examples/hello");
-console.log(result.id, result.digest);
-await registry.enable(result.id, { trust: true, expectedDigest: result.digest });
+import { evaluateSkillDirectory } from "ma-ai-skill-registry";
+const report = await evaluateSkillDirectory("./my-skill");
+console.log(report.verdict, report.findings);
 ```
 
-## API
-- `validateManifest(input, options?)` — validate manifest fields and semver constraints.
-- `compareVersions(a, b)` — compare semantic versions.
-- `SkillRegistry(root)` — local registry.
+The evaluator scans supported text files only, enforces file-count and size limits, and reports heuristic indicators such as dynamic evaluation, operating-system command execution, remote-download-to-shell patterns, credential access, instruction override attempts, and sensitive declared permissions.
+
+Verdicts:
+- `blocked`: critical indicator detected; do not enable.
+- `review-required`: one or more indicators need human review.
+- `no-known-indicators`: no configured patterns matched; **not** a safety certification.
+
+The evaluator is static and heuristic. It does not resolve aliases, follow runtime data flow, inspect every binary or generated artifact, or prove that a Skill is safe. False positives and false negatives are possible. Findings must be reviewed in context.
+
+## Registry API
+- `validateManifest(input, options?)` — validate manifest fields and SemVer constraints.
+- `compareVersions(a, b)` / `satisfies(version, range)` — SemVer helpers.
+- `evaluateSkillDirectory(path)` — static heuristic report; never executes package content.
+- `new SkillRegistry(root)` — local registry.
 - `registry.install(sourceDir)` — validate and copy a package; refuses duplicate IDs.
 - `registry.list()` / `registry.get(id)` — discover installed packages.
-- `registry.enable(id, { trust: true, expectedDigest })` — explicit trust + integrity check.
-- `registry.disable(id)` — disable without deleting.
-- `registry.remove(id)` — remove an installed package.
+- `registry.enable(id, { trust: true, expectedDigest, acceptFindings? })` — explicit trust + integrity check + static-evaluation gate. Critical findings always block; `acceptFindings: true` is required to acknowledge non-critical findings after review.
+- `registry.disable(id)` / `registry.remove(id)` — lifecycle management.
 
-## Design guarantees
-- Strict IDs and relative entry paths; traversal and symlinks are rejected.
-- Duplicate IDs are rejected rather than silently overwritten.
-- Installed package digest is recomputed before enabling.
-- Enable requires explicit `trust: true` and the digest the caller reviewed.
-- Registry state is stored locally; no network access or code execution.
-
-See [Manifest v1](docs/manifest-v1.md) and [Security model](docs/security.md).
+See [Manifest v1](docs/manifest-v1.md), [Security model](docs/security.md), and [Static evaluation](docs/static-evaluation.md).
