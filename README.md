@@ -42,6 +42,8 @@ The evaluator is static and heuristic. It does not resolve aliases, follow runti
 - `registry.verifyPublisherAttestation(id, trustStore)` — re-verify the recorded Ed25519 signature against the current installed bytes and an application-owned trusted key.
 - `registry.enable(id, { trust: true, expectedDigest, acceptFindings? })` — explicit local trust + integrity check + static-evaluation gate; records a digest-bound approval receipt.
 - `registry.disable(id)` / `registry.remove(id)` — lifecycle management.
+- `fetchRemoteCatalog(url, options?)` — retrieve and verify remote catalog metadata only.
+- `findCatalogUpdates(catalog, installedSkills)` — compare validated catalog metadata with installed versions; reports candidates and publisher-review status, but never installs.
 
 ## Remote catalog (v0.4)
 
