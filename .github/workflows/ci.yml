@@ -1,9 +1,16 @@
 name: CI
+# Exercise stacked feature branches as well as main-targeted pull requests.
+# Catalog and provenance changes are validated together across supported Node LTS lines.
+# Staged installs verify signatures and digests before Registry state changes.
+# Publisher signing rejects malformed Skill entry paths.
+# Remote installer tests exercise archive path and decompression limits.
+# Windows reserved device names are rejected for cross-platform installs.
+# Catalog loader retains verified publisher attestations for the install adapter.
+# Windows-local tests skip symlink fixture only when OS policy denies symlink creation.
 on:
   push:
     branches: [main]
   pull_request:
-    branches: [main]
 jobs:
   test:
     runs-on: ubuntu-latest
