@@ -34,7 +34,7 @@ The evaluator is static and heuristic. It does not resolve aliases, follow runti
 - `new SkillRegistry(root)` — local registry.
 - `registry.install(sourceDir)` — validate and copy a package; refuses duplicate IDs.
 - `registry.list()` / `registry.get(id)` — discover installed packages.
-- `registry.enable(id, { trust: true, expectedDigest })` — explicit trust + integrity check.
+- `registry.enable(id, { trust: true, expectedDigest, acceptFindings? })` — explicit trust + integrity check + static-evaluation gate. Critical findings always block; `acceptFindings: true` is required to acknowledge non-critical findings after review.
 - `registry.disable(id)` / `registry.remove(id)` — lifecycle management.
 
 See [Manifest v1](docs/manifest-v1.md), [Security model](docs/security.md), and [Static evaluation](docs/static-evaluation.md).
