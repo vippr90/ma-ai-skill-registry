@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.0 - 2026-12-08
+- Add signed, digest-guarded Skill updates with staged verification, static-evaluation gates, atomic directory replacement, rollback on state-commit failure, and bounded update history.
+- Updated packages are always disabled and require a fresh trust decision; previous approval receipts remain historical and do not authorize the new bytes.
+- Add a signed remote catalog archive update pipeline using the bounded gzip/ustar extractor.
+- Correct Registry provenance metadata to report the actual package release version.
+
 ## 0.4.0 - 2026-12-08
 - Correct installation provenance to record the actual Registry package version (0.4.0).
 - Add bounded HTTPS-only remote catalog metadata retrieval with host allowlists, redirect rejection, timeouts, and response size limits.
