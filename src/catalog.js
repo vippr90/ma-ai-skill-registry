@@ -243,6 +243,14 @@ export async function createCatalogEntry({
   if (!validation.valid) {
     throw new Error(`Invalid Skill manifest: ${validation.errors.join("; ")}`);
   }
+  const entryPath = path.resolve(directory, manifest.entry);
+  if (!entryPath.startsWith(directory + path.sep)) {
+    throw new Error("Manifest entry is outside the Skill directory");
+  }
+  const entryStat = await fs.lstat(entryPath).catch(() => null);
+  if (!entryStat || !entryStat.isFile() || entryStat.isSymbolicLink()) {
+    throw new Error("Manifest entry file is missing or is not a regular file");
+  }
   const digests = await computeSkillDigests(directory);
   const attestation = createSkillAttestation({
     keyId,
