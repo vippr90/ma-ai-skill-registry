@@ -18,7 +18,7 @@ const report = await evaluateSkillDirectory("./my-skill");
 console.log(report.verdict, report.findings);
 ```
 
-The evaluator scans supported text files only, enforces file-count and size limits, and reports heuristic indicators such as dynamic evaluation, operating-system command execution, remote-download-to-shell patterns, credential access, instruction override attempts, and sensitive declared permissions.
+The evaluator scans supported text files, enforces file-count and size limits, and reports heuristic indicators such as dynamic evaluation, operating-system command execution, remote-download-to-shell patterns, credential access, instruction override attempts, and sensitive declared permissions.
 
 Verdicts:
 - `blocked`: critical indicator detected; do not enable.
@@ -32,9 +32,18 @@ The evaluator is static and heuristic. It does not resolve aliases, follow runti
 - `compareVersions(a, b)` / `satisfies(version, range)` — SemVer helpers.
 - `evaluateSkillDirectory(path)` — static heuristic report; never executes package content.
 - `new SkillRegistry(root)` — local registry.
-- `registry.install(sourceDir)` — validate and copy a package; refuses duplicate IDs.
+- `registry.install(sourceDir)` — validate and copy a package; refuses duplicate IDs; records privacy-preserving local-import provenance.
 - `registry.list()` / `registry.get(id)` — discover installed packages.
-- `registry.enable(id, { trust: true, expectedDigest, acceptFindings? })` — explicit trust + integrity check + static-evaluation gate. Critical findings always block; `acceptFindings: true` is required to acknowledge non-critical findings after review.
+- `registry.verify(id)` — compare the installed package digest and report the current manifest digest.
+- `registry.getProvenance(id)` — inspect import metadata, current digest consistency, and trust receipts; legacy records are explicitly reported as unavailable.
+- `registry.enable(id, { trust: true, expectedDigest, acceptFindings? })` — explicit trust + integrity check + static-evaluation gate; records a digest-bound approval receipt.
 - `registry.disable(id)` / `registry.remove(id)` — lifecycle management.
+
+## Trust and provenance (v0.3)
+Each new installation records the import method (`local-directory`), registry version, import time, package SHA-256, and manifest SHA-256. The absolute source path is intentionally not retained.
+
+Each successful enable operation appends an approval receipt bound to the exact package and manifest digests, the evaluator engine/verdict/score, and a digest of its findings. `getProvenance()` checks whether these records still match the current installed bytes. Disabling a Skill revokes active enablement but preserves the historical approval receipt.
+
+These records are local metadata, **not signed attestations**. A process or user able to modify the registry state file can forge or rewrite them. They establish an auditable local history, not publisher identity or cryptographic non-repudiation. Older installations are reported as `legacy-unavailable`; provenance is never fabricated retroactively.
 
 See [Manifest v1](docs/manifest-v1.md), [Security model](docs/security.md), and [Static evaluation](docs/static-evaluation.md).
