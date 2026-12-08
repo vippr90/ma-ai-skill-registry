@@ -10,43 +10,6 @@ const INTEGRITY_FILE = ".ma-integrity.json";
 const ID_RE = /^[a-z0-9]+(?:[.-][a-z0-9]+)*$/;
 const REGISTRY_VERSION = "0.3.0";
 
-function sha256(data) {
-  return createHash("sha256").update(data).digest("hex");
-}
-
-async function digestFile(file) {
-  return sha256(await fs.readFile(file));
-}
-
-async function digestDirectory(dir) {
-  const entries = [];
-  async function walk(current, relative = "") {
-    const items = await fs.readdir(current, { withFileTypes: true });
-    items.sort((a, b) => a.name.localeCompare(b.name));
-    for (const item of items) {
-      const rel = relative ? `${relative}/${item.name}` : item.name;
-      const full = path.join(current, item.name);
-      if (item.isSymbolicLink()) throw new Error(`Symlinks are not allowed: ${rel}`);
-      if (item.isDirectory()) await walk(full, rel);
-      else if (item.isFile() && rel !== INTEGRITY_FILE) {
-        const data = await fs.readFile(full);
-        entries.push({ rel, data });
-      } else if (!item.isFile()) {
-        throw new Error(`Unsupported filesystem entry: ${rel}`);
-      }
-    }
-  }
-  await walk(dir);
-  const hash = createHash("sha256");
-  for (const { rel, data } of entries) {
-    hash.update(rel);
-    hash.update("\0");
-    hash.update(data);
-    hash.update("\0");
-  }
-  return hash.digest("hex");
-}
-
 async function readJson(file) {
   return JSON.parse(await fs.readFile(file, "utf8"));
 }
