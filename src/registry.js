@@ -1,8 +1,9 @@
-import { createHash } from "node:crypto";
 import { promises as fs } from "node:fs";
 import path from "node:path";
+import { createHash } from "node:crypto";
 import { validateManifest } from "./manifest.js";
 import { evaluateSkillDirectory } from "./evaluator.js";
+import { computeSkillDigests } from "./integrity.js";
 
 const STATE_FILE = ".ma-registry.json";
 const INTEGRITY_FILE = ".ma-integrity.json";
@@ -83,7 +84,7 @@ export class SkillRegistry {
     await fs.rename(temp, target);
   }
 
-  async install(sourceDir) {
+  async install(sourceDir, { attestation, trustStore } = {}) {
     await this.#ready();
     const source = path.resolve(sourceDir);
     const stat = await fs.lstat(source);
@@ -112,8 +113,28 @@ export class SkillRegistry {
     });
 
     try {
-      const digest = await digestDirectory(destination);
-      const manifestDigest = await digestFile(path.join(destination, "skill.json"));
+      const { packageDigest: digest, manifestDigest } = await computeSkillDigests(destination);
+      let publisherAttestation = { status: "not-provided" };
+      if (attestation !== undefined) {
+        if (!trustStore || typeof trustStore.verify !== "function") {
+          throw new Error("A configured TrustStore is required to verify publisher attestations");
+        }
+        const verification = await trustStore.verify(attestation, {
+          expectedSkillId: manifest.id,
+          expectedVersion: manifest.version,
+          expectedPackageDigest: digest,
+          expectedManifestDigest: manifestDigest
+        });
+        if (!verification.valid) {
+          throw new Error(`Publisher attestation verification failed: ${verification.reason}`);
+        }
+        publisherAttestation = {
+          status: "verified",
+          algorithm: verification.algorithm,
+          keyId: verification.keyId,
+          issuedAt: verification.payload.issuedAt
+        };
+      }
       const installedAt = new Date().toISOString();
       await fs.writeFile(
         path.join(destination, INTEGRITY_FILE),
@@ -131,7 +152,8 @@ export class SkillRegistry {
           recordedAt: installedAt,
           registryVersion: REGISTRY_VERSION,
           packageDigest: digest,
-          manifestDigest
+          manifestDigest,
+          publisherAttestation
         },
         trustHistory: []
       };
@@ -162,8 +184,7 @@ export class SkillRegistry {
     const item = await this.get(id);
     if (!item) throw new Error(`Skill not installed: ${id}`);
     const directory = path.join(this.root, id);
-    const actual = await digestDirectory(directory);
-    const manifestDigest = await digestFile(path.join(directory, "skill.json"));
+    const { packageDigest: actual, manifestDigest } = await computeSkillDigests(directory);
     return {
       valid: actual === item.digest,
       expected: item.digest,
@@ -253,7 +274,7 @@ export class SkillRegistry {
         verdict: evaluation.verdict,
         score: evaluation.score
       },
-      findingsDigest: sha256(JSON.stringify(evaluation.findings)),
+      findingsDigest: createHash("sha256").update(JSON.stringify(evaluation.findings)).digest("hex"),
       findingsAcknowledged: evaluation.verdict === "review-required" && acceptFindings === true
     };
 
