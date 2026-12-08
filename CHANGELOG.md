@@ -4,6 +4,8 @@
 - Record privacy-preserving installation provenance for new Skills.
 - Add digest-bound trust approval receipts and preserve approval history across disable operations.
 - Add provenance inspection with current-byte consistency checks and explicit legacy handling.
+- Add canonical package/manifest digest helper and optional Ed25519 publisher attestations.
+- Add an application-owned TrustStore; supplied attestations must verify against trusted keys and exact installed digests.
 - Document that local receipts are not signed attestations or publisher identity proofs.
 
 ## 0.2.0 - 2026-12-08
