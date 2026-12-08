@@ -279,3 +279,44 @@ export function createCatalogDocument(entries, { allowedHosts = DEFAULT_ALLOWED_
   });
   return { schemaVersion: 1, entries: validated };
 }
+
+
+/**
+ * Verify a staged directory against a signed catalog entry, then install it.
+ * Downloading and safely extracting archives remain the host application's job.
+ */
+export async function installCatalogSkill({
+  registry,
+  entry,
+  stagedDirectory,
+  trustStore
+} = {}) {
+  if (!registry || typeof registry.install !== "function") {
+    throw new TypeError("A compatible SkillRegistry is required");
+  }
+  if (!entry || typeof entry !== "object" || Array.isArray(entry)) {
+    throw new TypeError("A catalog entry is required");
+  }
+  if (!trustStore || typeof trustStore.verify !== "function") {
+    throw new TypeError("A configured TrustStore is required");
+  }
+  const validated = validateEntry(entry, new Set(DEFAULT_ALLOWED_HOSTS));
+  const publisher = trustStore.verify(validated.attestation, {
+    expectedSkillId: validated.id,
+    expectedVersion: validated.version,
+    expectedPackageDigest: validated.packageDigest,
+    expectedManifestDigest: validated.manifestDigest
+  });
+  if (!publisher.valid) {
+    throw new Error(`Catalog publisher attestation is not trusted: ${publisher.reason}`);
+  }
+  const actual = await computeSkillDigests(stagedDirectory);
+  if (actual.packageDigest !== validated.packageDigest ||
+      actual.manifestDigest !== validated.manifestDigest) {
+    throw new Error("Staged Skill bytes do not match the signed catalog digests");
+  }
+  return registry.install(stagedDirectory, {
+    attestation: validated.attestation,
+    trustStore
+  });
+}
