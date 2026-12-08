@@ -14,14 +14,18 @@ A Skill package may be malformed, accidentally dangerous, or actively hostile. I
 - New installs record the import type, package digest, manifest digest, and registry version without storing the absolute source path.
 - Successful trust decisions append a receipt bound to the approved package and manifest digests and the evaluator report.
 - Provenance inspection compares recorded digests and the latest trust receipt with current installed bytes.
+- Optional publisher attestations use Ed25519 signatures over the Skill ID, version, package digest, manifest digest, and issue timestamp.
+- A host-owned `TrustStore` controls which publisher public keys are accepted. If an attestation is supplied at install time, an unknown key, invalid signature, or digest/identity mismatch causes installation to fail.
 
 ## Limitations
-- A digest proves byte consistency, not publisher identity, provenance, or safety.
-- Provenance and trust receipts are local JSON metadata, not signed attestations. A hostile local process or user with write access can rewrite them.
+- A digest proves byte consistency, not safety.
+- Local provenance and trust receipts are unsigned JSON metadata. A hostile local process or user with write access can rewrite them.
+- An Ed25519 attestation proves possession/use of a trusted signing key for the stated artifact; it does not prove publisher legal identity, benign behavior, or safe permissions.
 - Trust confirmation is an application-level API flag, not cryptographic user authentication.
 - The registry is not a sandbox and does not enforce declared permissions.
 - Concurrent writers and hostile local filesystem actors remain outside the guarantees of this local registry.
 - Existing installations created before v0.3 have no recorded provenance; the API reports this as `legacy-unavailable` rather than inventing history.
 - The static evaluator is heuristic and can produce false positives and false negatives.
+- Key rotation, revocation distribution, transparency logs, and remote trust-root management are not implemented. The application must distribute and protect trusted public keys independently.
 
-A host must independently authenticate the approver, review Skill content, enforce capabilities/permissions, and execute any future executable component in a separate sandbox. Use signed attestations and a publisher trust root before treating package origin as cryptographically verified.
+A host must independently authenticate the approver, review Skill content, enforce capabilities/permissions, and execute any future executable component in a separate sandbox. Protect publisher private keys offline or in a dedicated signing service; never commit private keys to the repository.
