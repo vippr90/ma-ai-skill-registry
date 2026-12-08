@@ -1,6 +1,7 @@
 # Changelog
 
 ## 0.4.0 - 2026-12-08
+- Correct installation provenance to record the actual Registry package version (0.4.0).
 - Add bounded HTTPS-only remote catalog metadata retrieval with host allowlists, redirect rejection, timeouts, and response size limits.
 - Validate catalog schema, Skill IDs, SemVer, package URLs, SHA-256 digests, and duplicate IDs.
 - Verify Ed25519 publisher attestations against host-owned TrustStore keys and exact catalog digest claims.
