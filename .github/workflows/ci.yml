@@ -1,6 +1,7 @@
 name: CI
 # Exercise stacked feature branches as well as main-targeted pull requests.
 # Catalog and provenance changes are validated together across supported Node LTS lines.
+# Staged installs verify signatures and digests before Registry state changes.
 on:
   push:
     branches: [main]
