@@ -1,5 +1,8 @@
 import { promises as fs } from "node:fs";
 import path from "node:path";
+import os from "node:os";
+import { createGunzip } from "node:zlib";
+import { Readable } from "node:stream";
 import { compareVersions, validateManifest } from "./manifest.js";
 import { computeSkillDigests } from "./integrity.js";
 import { createSkillAttestation } from "./attestation.js";
@@ -332,4 +335,231 @@ export async function installCatalogSkill({
     attestation: validated.attestation,
     trustStore
   });
+}
+
+
+function readTarString(header, start, length) {
+  const bytes = header.subarray(start, start + length);
+  const end = bytes.indexOf(0);
+  return bytes.subarray(0, end === -1 ? bytes.length : end).toString("utf8");
+}
+
+function readTarOctal(header, start, length, label) {
+  const raw = readTarString(header, start, length).trim();
+  if (!raw) return 0;
+  if (!/^[0-7]+$/.test(raw)) throw new Error(`Unsupported tar ${label} encoding`);
+  return Number.parseInt(raw, 8);
+}
+
+function safeTarSegments(rawName) {
+  if (typeof rawName !== "string" || !rawName || rawName.includes("\0") || rawName.includes("\\")) {
+    throw new Error("Unsafe archive path");
+  }
+  if (rawName.startsWith("/") || /^[A-Za-z]:/.test(rawName)) throw new Error("Absolute archive paths are not allowed");
+  const name = rawName.endsWith("/") ? rawName.slice(0, -1) : rawName;
+  const segments = name.split("/");
+  if (!segments.length || segments.some(part =>
+    !part || part === "." || part === ".." || /[<>:"|?*]/.test(part) ||
+    /[. ]$/.test(part) || /^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])$/i.test(part)
+  )) {
+    throw new Error(`Unsafe archive path: ${rawName}`);
+  }
+  const normalized = segments.join("/");
+  if (normalized.toLowerCase() === ".ma-integrity.json" ||
+      normalized.toLowerCase() === ".ma-registry.json") {
+    throw new Error("Archive contains a reserved Registry metadata path");
+  }
+  return segments;
+}
+
+async function readBoundedBytes(response, maxBytes) {
+  if (response.body && typeof response.body.getReader === "function") {
+    const reader = response.body.getReader();
+    const chunks = [];
+    let total = 0;
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        const chunk = Buffer.from(value);
+        total += chunk.byteLength;
+        if (total > maxBytes) {
+          await reader.cancel("Skill archive exceeds configured size limit");
+          throw new Error("Skill archive exceeds the configured size limit");
+        }
+        chunks.push(chunk);
+      }
+    } finally {
+      reader.releaseLock?.();
+    }
+    return Buffer.concat(chunks, total);
+  }
+  const bytes = Buffer.from(await response.arrayBuffer());
+  if (bytes.byteLength > maxBytes) throw new Error("Skill archive exceeds the configured size limit");
+  return bytes;
+}
+
+async function gunzipBounded(compressed, maxExpandedBytes) {
+  const gunzip = createGunzip();
+  const stream = Readable.from([compressed]).pipe(gunzip);
+  const chunks = [];
+  let total = 0;
+  for await (const chunk of stream) {
+    total += chunk.byteLength;
+    if (total > maxExpandedBytes) {
+      gunzip.destroy();
+      throw new Error("Expanded Skill archive exceeds the configured size limit");
+    }
+    chunks.push(Buffer.from(chunk));
+  }
+  return Buffer.concat(chunks, total);
+}
+
+async function extractSafeTar(tarBytes, destination, {
+  maxFiles,
+  maxFileBytes,
+  maxExpandedBytes
+}) {
+  let offset = 0;
+  let fileCount = 0;
+  let extractedBytes = 0;
+  let ended = false;
+  const seen = new Set();
+
+  while (offset + 512 <= tarBytes.length) {
+    const header = tarBytes.subarray(offset, offset + 512);
+    if (header.every(byte => byte === 0)) {
+      if (offset + 1024 > tarBytes.length ||
+          !tarBytes.subarray(offset + 512, offset + 1024).every(byte => byte === 0)) {
+        throw new Error("Tar archive is missing its two-block end marker");
+      }
+      if (!tarBytes.subarray(offset + 1024).every(byte => byte === 0)) {
+        throw new Error("Unexpected data after tar end marker");
+      }
+      ended = true;
+      break;
+    }
+
+    const storedChecksum = readTarOctal(header, 148, 8, "checksum");
+    let checksum = 0;
+    for (let i = 0; i < 512; i++) checksum += i >= 148 && i < 156 ? 32 : header[i];
+    if (checksum !== storedChecksum) throw new Error("Tar header checksum mismatch");
+
+    const magic = readTarString(header, 257, 6);
+    if (magic !== "ustar") throw new Error("Only POSIX ustar archives are supported");
+    const name = readTarString(header, 0, 100);
+    const prefix = readTarString(header, 345, 155);
+    const rawName = prefix ? `${prefix}/${name}` : name;
+    const type = header[156] === 0 ? "0" : String.fromCharCode(header[156]);
+    const size = readTarOctal(header, 124, 12, "size");
+    const segments = safeTarSegments(rawName);
+    const relative = segments.join("/");
+    const key = relative.toLowerCase();
+    if (seen.has(key)) throw new Error(`Duplicate archive path: ${relative}`);
+    seen.add(key);
+    fileCount++;
+    if (fileCount > maxFiles) throw new Error("Skill archive contains too many entries");
+
+    const target = path.resolve(destination, ...segments);
+    if (!target.startsWith(destination + path.sep)) throw new Error("Archive path escapes staging directory");
+
+    if (type === "5") {
+      if (size !== 0) throw new Error("Tar directory entry must have zero size");
+      await fs.mkdir(target, { recursive: true });
+    } else if (type === "0") {
+      if (size > maxFileBytes) throw new Error(`Archive file exceeds per-file size limit: ${relative}`);
+      extractedBytes += size;
+      if (extractedBytes > maxExpandedBytes) throw new Error("Expanded Skill archive exceeds the configured size limit");
+      const dataStart = offset + 512;
+      const dataEnd = dataStart + size;
+      if (dataEnd > tarBytes.length) throw new Error("Truncated tar file payload");
+      await fs.mkdir(path.dirname(target), { recursive: true });
+      await fs.writeFile(target, tarBytes.subarray(dataStart, dataEnd), { flag: "wx", mode: 0o600 });
+    } else {
+      throw new Error(`Unsupported tar entry type: ${type}`);
+    }
+
+    offset += 512 + Math.ceil(size / 512) * 512;
+    if (offset > tarBytes.length) throw new Error("Truncated tar archive");
+  }
+  if (!ended) throw new Error("Tar archive is missing its end marker");
+}
+
+/**
+ * Download a signed catalog artifact, safely unpack a bounded ustar.gz package,
+ * verify its canonical directory digests, and install it disabled.
+ */
+export async function downloadAndInstallCatalogSkill({
+  registry,
+  entry,
+  trustStore,
+  allowedHosts = DEFAULT_ALLOWED_HOSTS,
+  fetchImpl = globalThis.fetch,
+  maxArchiveBytes = 10 * 1024 * 1024,
+  maxExpandedBytes = 5 * 1024 * 1024,
+  maxFiles = 500,
+  maxFileBytes = 1024 * 1024,
+  timeoutMs = 15_000
+} = {}) {
+  if (!registry || typeof registry.install !== "function") throw new TypeError("A compatible SkillRegistry is required");
+  if (!trustStore || typeof trustStore.verify !== "function") throw new TypeError("A configured TrustStore is required");
+  if (typeof fetchImpl !== "function") throw new TypeError("A Fetch-compatible fetchImpl is required");
+  if (!Array.isArray(allowedHosts) || allowedHosts.length === 0 ||
+      allowedHosts.some(host => typeof host !== "string" || !host.trim())) {
+    throw new TypeError("allowedHosts must be a non-empty array of hostnames");
+  }
+  if (!Number.isSafeInteger(maxArchiveBytes) || maxArchiveBytes < 1 || maxArchiveBytes > 50 * 1024 * 1024) {
+    throw new RangeError("maxArchiveBytes must be between 1 byte and 50 MiB");
+  }
+  if (!Number.isSafeInteger(maxExpandedBytes) || maxExpandedBytes < 1 || maxExpandedBytes > 50 * 1024 * 1024) {
+    throw new RangeError("maxExpandedBytes must be between 1 byte and 50 MiB");
+  }
+  if (!Number.isSafeInteger(maxFiles) || maxFiles < 1 || maxFiles > 5000) throw new RangeError("maxFiles must be between 1 and 5000");
+  if (!Number.isSafeInteger(maxFileBytes) || maxFileBytes < 1 || maxFileBytes > maxExpandedBytes) {
+    throw new RangeError("maxFileBytes must be positive and no greater than maxExpandedBytes");
+  }
+  if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 60_000) {
+    throw new RangeError("timeoutMs must be between 1 and 60000");
+  }
+
+  const validated = validateEntry(entry, new Set(allowedHosts.map(host => host.toLowerCase())));
+  const publisher = trustStore.verify(validated.attestation, {
+    expectedSkillId: validated.id,
+    expectedVersion: validated.version,
+    expectedPackageDigest: validated.packageDigest,
+    expectedManifestDigest: validated.manifestDigest
+  });
+  if (!publisher.valid) throw new Error(`Catalog publisher attestation is not trusted: ${publisher.reason}`);
+
+  const response = await fetchImpl(validated.packageUrl, {
+    method: "GET",
+    headers: { accept: "application/gzip, application/octet-stream" },
+    redirect: "manual",
+    signal: AbortSignal.timeout(timeoutMs)
+  });
+  if (response.status >= 300 && response.status < 400) {
+    throw new Error("Skill archive redirects are not followed");
+  }
+  if (!response.ok) throw new Error(`Skill archive request failed with HTTP ${response.status}`);
+  const declaredLength = Number(response.headers?.get?.("content-length"));
+  if (Number.isFinite(declaredLength) && declaredLength > maxArchiveBytes) {
+    throw new Error("Skill archive exceeds the configured size limit");
+  }
+  const compressed = await readBoundedBytes(response, maxArchiveBytes);
+  const tarBytes = await gunzipBounded(compressed, maxExpandedBytes);
+  const stage = await fs.mkdtemp(path.join(os.tmpdir(), "ma-skill-stage-"));
+  try {
+    await extractSafeTar(tarBytes, stage, { maxFiles, maxFileBytes, maxExpandedBytes });
+    const actual = await computeSkillDigests(stage);
+    if (actual.packageDigest !== validated.packageDigest ||
+        actual.manifestDigest !== validated.manifestDigest) {
+      throw new Error("Downloaded Skill bytes do not match the signed catalog digests");
+    }
+    return await registry.install(stage, {
+      attestation: validated.attestation,
+      trustStore
+    });
+  } finally {
+    await fs.rm(stage, { recursive: true, force: true });
+  }
 }
