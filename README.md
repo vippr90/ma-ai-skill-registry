@@ -80,4 +80,4 @@ These local receipts are not signed attestations and do not establish publisher 
 
 Older installations are reported as `legacy-unavailable`; provenance is never fabricated retroactively.
 
-See [Manifest v1](docs/manifest-v1.md), [Security model](docs/security.md), and [Static evaluation](docs/static-evaluation.md).
+See [Manifest v1](docs/manifest-v1.md), [Remote catalog format](docs/catalog-format.md), [Security model](docs/security.md), and [Static evaluation](docs/static-evaluation.md).
