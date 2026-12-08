@@ -130,11 +130,11 @@ test("TrustStore rejects duplicate IDs and non-Ed25519 public keys", async t => 
 });
 
 test("signed key ID cannot be rewritten after signing", async t => {
-  const {source,privateKey,trustStore} = await fixture(t);
+  const {source,registry,privateKey,trustStore} = await fixture(t);
   const attestation = await makeAttestation(source, privateKey);
   const rewritten = { ...attestation, keyId:"another-publisher" };
   await assert.rejects(
-    new SkillRegistry(path.join(os.tmpdir(), "ma-attestation-rewrite-" + process.pid)).install(source, {
+    registry.install(source, {
       attestation:rewritten,
       trustStore
     }),
