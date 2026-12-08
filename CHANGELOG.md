@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.0 - 2026-12-08
+- Add bounded HTTPS-only remote catalog metadata retrieval with host allowlists, redirect rejection, timeouts, and response size limits.
+- Validate catalog schema, Skill IDs, SemVer, package URLs, SHA-256 digests, and duplicate IDs.
+- Verify Ed25519 publisher attestations against host-owned TrustStore keys and exact catalog digest claims.
+- Keep remote catalog discovery metadata-only; no package download, installation, import, or execution.
+
 ## 0.3.0 - 2026-12-08
 - Record privacy-preserving installation provenance for new Skills.
 - Add digest-bound trust approval receipts and preserve approval history across disable operations.
