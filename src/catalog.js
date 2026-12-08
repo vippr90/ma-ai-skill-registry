@@ -20,6 +20,35 @@ function validDigest(value) {
   return typeof value === "string" && /^[a-f0-9]{64}$/.test(value);
 }
 
+async function readBoundedBody(response, maxBytes) {
+  if (response.body && typeof response.body.getReader === "function") {
+    const reader = response.body.getReader();
+    const chunks = [];
+    let total = 0;
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        const chunk = Buffer.from(value);
+        total += chunk.byteLength;
+        if (total > maxBytes) {
+          await reader.cancel("Catalog exceeds configured size limit");
+          throw new Error("Catalog exceeds the configured size limit");
+        }
+        chunks.push(chunk);
+      }
+    } finally {
+      reader.releaseLock?.();
+    }
+    return Buffer.concat(chunks, total).toString("utf8");
+  }
+  const body = await response.text();
+  if (Buffer.byteLength(body, "utf8") > maxBytes) {
+    throw new Error("Catalog exceeds the configured size limit");
+  }
+  return body;
+}
+
 function validateEntry(entry, allowedHosts) {
   if (!entry || typeof entry !== "object" || Array.isArray(entry)) throw new TypeError("Catalog entry must be an object");
   if (typeof entry.id !== "string" || !/^[a-z0-9]+(?:[.-][a-z0-9]+)*$/.test(entry.id)) {
@@ -82,8 +111,7 @@ export async function fetchRemoteCatalog(catalogUrl, {
   if (Number.isFinite(declaredLength) && declaredLength > maxBytes) {
     throw new Error("Catalog exceeds the configured size limit");
   }
-  const body = await response.text();
-  if (Buffer.byteLength(body, "utf8") > maxBytes) throw new Error("Catalog exceeds the configured size limit");
+  const body = await readBoundedBody(response, maxBytes);
 
   let document;
   try { document = JSON.parse(body); } catch { throw new Error("Catalog response is not valid JSON"); }
