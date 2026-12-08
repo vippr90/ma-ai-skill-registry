@@ -45,7 +45,9 @@ export function createSkillAttestation({
   if (typeof keyId !== "string" || !KEY_ID_RE.test(keyId)) throw new TypeError("Invalid signing keyId");
   if (!privateKey) throw new TypeError("A publisher privateKey is required");
   const payload = payloadFor({ keyId, skillId, version, packageDigest, manifestDigest, issuedAt });
-  const signature = sign(null, Buffer.from(canonicalJson(payload)), createPrivateKey(privateKey)).toString("base64");
+  const signingKey = privateKey?.type === "private" ? privateKey : createPrivateKey(privateKey);
+  if (signingKey.asymmetricKeyType !== "ed25519") throw new TypeError("Only Ed25519 private keys are supported");
+  const signature = sign(null, Buffer.from(canonicalJson(payload)), signingKey).toString("base64");
   return Object.freeze({
     schemaVersion: 1,
     algorithm: "Ed25519",
