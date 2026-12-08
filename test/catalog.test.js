@@ -72,6 +72,26 @@ test("verifies publisher attestation against catalog identity and digest claims"
   assert.equal(result.entries[0].publisher.valid, true);
 });
 
+test("rejects a valid signature whose identity or digest claims do not match the catalog entry", async () => {
+  const pair = generateKeyPairSync("ed25519");
+  const trustStore = new TrustStore().addKey({ keyId: "publisher", publicKey: pair.publicKey });
+  const attestation = createSkillAttestation({
+    keyId: "publisher",
+    privateKey: pair.privateKey,
+    skillId: "ma.other.skill",
+    version: "1.2.3",
+    packageDigest,
+    manifestDigest,
+    issuedAt: "2026-12-08T00:00:00.000Z"
+  });
+  const result = await fetchRemoteCatalog(catalogUrl, {
+    trustStore,
+    fetchImpl: async () => response(document([entry({ attestation })]))
+  });
+  assert.equal(result.entries[0].publisher.status, "verification-failed");
+  assert.equal(result.entries[0].publisher.valid, false);
+});
+
 test("marks unsigned or unverifiable publisher metadata as untrusted", async () => {
   const result = await fetchRemoteCatalog(catalogUrl, {
     fetchImpl: async () => response(document([entry({ attestation: { keyId: "unknown" } })]))
