@@ -1,4 +1,5 @@
 name: CI
+# Exercise stacked feature branches as well as main-targeted pull requests.
 on:
   push:
     branches: [main]
