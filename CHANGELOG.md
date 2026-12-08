@@ -5,7 +5,8 @@
 - Validate catalog schema, Skill IDs, SemVer, package URLs, SHA-256 digests, and duplicate IDs.
 - Verify Ed25519 publisher attestations against host-owned TrustStore keys and exact catalog digest claims.
 - Add signed catalog publishing helpers for local Skill directories and schema-validated catalog documents.
-- Add staged-directory installation gated by trusted publisher signature and exact canonical digests; archive download/extraction remain host-controlled.
+- Add staged-directory installation gated by trusted publisher signature and exact canonical digests.
+- Add a bounded gzip/ustar downloader and extractor that rejects traversal, links, special files, reserved metadata paths, and oversized archives before installation.
 - Add installed-version update discovery without automatic installation.
 - Enforce catalog response size limits while streaming, before buffering oversized responses.
 - Keep remote catalog discovery metadata-only; no package download, installation, import, or execution.
