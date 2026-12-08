@@ -289,7 +289,8 @@ export async function installCatalogSkill({
   registry,
   entry,
   stagedDirectory,
-  trustStore
+  trustStore,
+  allowedHosts = DEFAULT_ALLOWED_HOSTS
 } = {}) {
   if (!registry || typeof registry.install !== "function") {
     throw new TypeError("A compatible SkillRegistry is required");
@@ -300,7 +301,11 @@ export async function installCatalogSkill({
   if (!trustStore || typeof trustStore.verify !== "function") {
     throw new TypeError("A configured TrustStore is required");
   }
-  const validated = validateEntry(entry, new Set(DEFAULT_ALLOWED_HOSTS));
+  if (!Array.isArray(allowedHosts) || allowedHosts.length === 0 ||
+      allowedHosts.some(host => typeof host !== "string" || !host.trim())) {
+    throw new TypeError("allowedHosts must be a non-empty array of hostnames");
+  }
+  const validated = validateEntry(entry, new Set(allowedHosts.map(host => host.toLowerCase())));
   const publisher = trustStore.verify(validated.attestation, {
     expectedSkillId: validated.id,
     expectedVersion: validated.version,
