@@ -236,3 +236,52 @@ test("aborts oversized streamed catalog bodies before buffering the full respons
   assert.equal(cancelled, true);
   assert.equal(index, 2);
 });
+
+
+test("creates a signed catalog entry from a local Skill and validates a publishable document", async t => {
+  const fs = await import("node:fs/promises");
+  const os = await import("node:os");
+  const path = await import("node:path");
+  const { createCatalogEntry, createCatalogDocument } = await import("../src/index.js");
+  const base = await fs.mkdtemp(path.join(os.tmpdir(), "ma-catalog-publish-"));
+  t.after(() => fs.rm(base, { recursive: true, force: true }));
+  await fs.writeFile(path.join(base, "skill.json"), JSON.stringify({
+    schemaVersion: 1,
+    id: "ma.publisher.demo",
+    name: "Publisher Demo",
+    version: "1.0.0",
+    description: "A signed catalog fixture",
+    author: "MA",
+    license: "MIT",
+    entry: "SKILL.md",
+    runtime: { name: "ma-ai", version: "*" },
+    capabilities: [],
+    permissions: [],
+    tags: ["demo"]
+  }, null, 2));
+  await fs.writeFile(path.join(base, "SKILL.md"), "# Publisher demo\n");
+  const pair = generateKeyPairSync("ed25519");
+  const entry = await createCatalogEntry({
+    skillDirectory: base,
+    packageUrl: "https://raw.githubusercontent.com/example/skills/main/publisher-demo.zip",
+    keyId: "publisher",
+    privateKey: pair.privateKey,
+    issuedAt: "2026-12-08T00:00:00.000Z"
+  });
+  const catalog = createCatalogDocument([entry]);
+  assert.equal(catalog.schemaVersion, 1);
+  assert.equal(catalog.entries[0].id, "ma.publisher.demo");
+  const trustStore = new TrustStore().addKey({ keyId: "publisher", publicKey: pair.publicKey });
+  const loaded = await fetchRemoteCatalog(catalogUrl, {
+    trustStore,
+    fetchImpl: async () => response(JSON.stringify(catalog))
+  });
+  assert.equal(loaded.entries[0].publisher.status, "verified-metadata");
+  assert.equal(loaded.entries[0].publisher.valid, true);
+});
+
+test("catalog document builder rejects duplicate Skill IDs", async () => {
+  const { createCatalogDocument } = await import("../src/index.js");
+  const duplicate = entry();
+  assert.throws(() => createCatalogDocument([duplicate, duplicate]), /Duplicate Skill ID/);
+});
