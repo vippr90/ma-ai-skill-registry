@@ -68,10 +68,13 @@ test("installation records a verified publisher attestation", async t => {
   const attestation = await makeAttestation(source, privateKey);
   const installed = await registry.install(source, { attestation, trustStore });
   const provenance = await registry.getProvenance(installed.id);
-  assert.equal(provenance.provenance.publisherAttestation.status, "verified");
+  assert.equal(provenance.provenance.publisherAttestation.status, "verified-at-install");
   assert.equal(provenance.provenance.publisherAttestation.keyId, "ma-test-publisher-2026");
   assert.equal(provenance.provenance.publisherAttestation.algorithm, "Ed25519");
   assert.equal(provenance.provenanceMatchesCurrent, true);
+  const rechecked = await registry.verifyPublisherAttestation(installed.id, trustStore);
+  assert.equal(rechecked.status, "verified-currently");
+  assert.equal(rechecked.valid, true);
 });
 
 test("rejects attestation when artifact bytes differ from signed digest", async t => {
@@ -157,4 +160,17 @@ test("TrustStore accepts an already parsed Ed25519 public KeyObject", async t =>
     issuedAt:"2026-12-08T00:00:00.000Z"
   });
   assert.equal(store.verify(attestation).valid, true);
+});
+
+test("publisher attestation can be reverified and fails after installed bytes change", async t => {
+  const {source,root,registry,privateKey,trustStore} = await fixture(t);
+  const attestation = await makeAttestation(source, privateKey);
+  const installed = await registry.install(source, { attestation, trustStore });
+  const valid = await registry.verifyPublisherAttestation(installed.id, trustStore);
+  assert.equal(valid.valid, true);
+
+  await fs.appendFile(path.join(root, installed.id, "SKILL.md"), "post-install modification\n");
+  const invalid = await registry.verifyPublisherAttestation(installed.id, trustStore);
+  assert.equal(invalid.valid, false);
+  assert.equal(invalid.status, "verification-failed");
 });
