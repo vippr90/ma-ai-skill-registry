@@ -71,6 +71,7 @@ test("verifies publisher attestation against catalog identity and digest claims"
   });
   assert.equal(result.entries[0].publisher.status, "verified-metadata");
   assert.equal(result.entries[0].publisher.valid, true);
+  assert.deepEqual(result.entries[0].attestation, attestation);
 });
 
 test("rejects a valid signature whose identity or digest claims do not match the catalog entry", async () => {
