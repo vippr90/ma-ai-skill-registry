@@ -16,6 +16,7 @@ A Skill package may be malformed, accidentally dangerous, or actively hostile. I
 - Provenance inspection compares recorded digests and the latest trust receipt with current installed bytes.
 - Optional publisher attestations use Ed25519 signatures over the Skill ID, version, package digest, manifest digest, and issue timestamp.
 - A host-owned `TrustStore` controls which publisher public keys are accepted. If an attestation is supplied at install time, an unknown key, invalid signature, or digest/identity mismatch causes installation to fail.
+- The signed payload binds the key ID as well as the Skill ID, version, package digest, manifest digest, and issue time. The public attestation is retained and can be re-verified against current bytes with `verifyPublisherAttestation(id, trustStore)`.
 
 ## Limitations
 - A digest proves byte consistency, not safety.
