@@ -128,3 +128,32 @@ test("TrustStore rejects duplicate IDs and non-Ed25519 public keys", async t => 
   assert.throws(() => store.addKey({ keyId:"publisher-key", publicKey }), /already exists/);
   assert.deepEqual(store.listKeyIds(), ["publisher-key"]);
 });
+
+test("signed key ID cannot be rewritten after signing", async t => {
+  const {source,privateKey,trustStore} = await fixture(t);
+  const attestation = await makeAttestation(source, privateKey);
+  const rewritten = { ...attestation, keyId:"another-publisher" };
+  await assert.rejects(
+    new SkillRegistry(path.join(os.tmpdir(), "ma-attestation-rewrite-" + process.pid)).install(source, {
+      attestation:rewritten,
+      trustStore
+    }),
+    /Signed keyId does not match/
+  );
+});
+
+test("TrustStore accepts an already parsed Ed25519 public KeyObject", async t => {
+  const {source} = await fixture(t);
+  const pair = generateKeyPairSync("ed25519");
+  const store = new TrustStore().addKey({ keyId:"key-object", publicKey:pair.publicKey });
+  const digests = await computeSkillDigests(source);
+  const attestation = createSkillAttestation({
+    keyId:"key-object",
+    privateKey:pair.privateKey,
+    skillId:"ma.test.signed",
+    version:"2.1.0",
+    ...digests,
+    issuedAt:"2026-12-08T00:00:00.000Z"
+  });
+  assert.equal(store.verify(attestation).valid, true);
+});
