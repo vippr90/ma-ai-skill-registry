@@ -2,6 +2,7 @@ import { promises as fs } from "node:fs";
 import path from "node:path";
 
 const TEXT_EXTENSIONS = new Set([".md", ".txt", ".json", ".js", ".mjs", ".cjs", ".ts", ".py", ".ps1", ".sh", ".bash", ".yml", ".yaml", ".toml", ".html", ".css"]);
+const TEXT_FILENAMES = new Set([".env", ".npmrc", ".bashrc", ".profile", ".gitconfig", "Dockerfile", "Makefile", "Procfile"]);
 const MAX_FILES = 500, MAX_FILE_BYTES = 1024 * 1024, MAX_TOTAL_BYTES = 5 * 1024 * 1024;
 const RULES = [
   { id: "MASEC001", severity: "critical", title: "Dynamic code execution", pattern: /\b(?:eval\s*\(|new\s+Function\s*\()/i, message: "Dynamic code evaluation can execute untrusted content." },
@@ -16,12 +17,12 @@ async function walk(dir, relative = "", files = []) {
   const items = await fs.readdir(dir, { withFileTypes: true });
   items.sort((a, b) => a.name.localeCompare(b.name));
   for (const item of items) {
-    if (item.name === ".git" || item.name === "node_modules") continue;
     const rel = relative ? relative + "/" + item.name : item.name;
     const full = path.join(dir, item.name);
     if (item.isSymbolicLink()) throw new Error("Evaluator refuses symbolic link: " + rel);
+    if (item.name === ".git") continue;
     if (item.isDirectory()) await walk(full, rel, files);
-    else if (item.isFile() && TEXT_EXTENSIONS.has(path.extname(item.name).toLowerCase())) files.push({ full, path: rel });
+    else if (item.isFile() && (TEXT_EXTENSIONS.has(path.extname(item.name).toLowerCase()) || TEXT_FILENAMES.has(item.name))) files.push({ full, path: rel });
     else if (!item.isFile()) throw new Error("Evaluator refuses unsupported filesystem entry: " + rel);
     if (files.length > MAX_FILES) throw new Error("Skill exceeds evaluator file limit (" + MAX_FILES + ")");
   }
