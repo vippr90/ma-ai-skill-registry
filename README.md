@@ -41,15 +41,17 @@ The evaluator is static and heuristic. It does not resolve aliases, follow runti
 - `registry.verify(id)` / `registry.getProvenance(id)` — inspect package integrity, local import metadata, publisher attestation record, and trust receipts.
 - `registry.verifyPublisherAttestation(id, trustStore)` — re-verify the recorded Ed25519 signature against the current installed bytes and an application-owned trusted key.
 - `registry.enable(id, { trust: true, expectedDigest, acceptFindings? })` — explicit local trust + integrity check + static-evaluation gate; records a digest-bound approval receipt.
+- `registry.update(sourceDir, { expectedCurrentDigest, attestation, trustStore, acceptFindings? })` — atomically replace an installed Skill with a strictly newer signed version; rolls back the package directory if the state commit fails and always disables the new bytes.
 - `registry.disable(id)` / `registry.remove(id)` — lifecycle management.
 - `fetchRemoteCatalog(url, options?)` — retrieve and verify remote catalog metadata only.
 - `createCatalogEntry(options)` / `createCatalogDocument(entries)` — build signed publisher metadata from a local Skill directory.
 - `findCatalogUpdates(catalog, installedSkills)` — compare catalog versions with local installations; reports candidates without installing.
 - `installCatalogSkill({ registry, entry, stagedDirectory, trustStore })` — verify publisher signature and staged directory digests before installation.
 - `downloadAndInstallCatalogSkill(options)` — download a signed `.tar.gz` package, safely extract bounded POSIX ustar entries, verify directory digests, and install disabled.
-- `findCatalogUpdates(catalog, installedSkills)` — compare validated catalog metadata with installed versions; reports candidates and publisher-review status, but never installs.
+- `downloadAndUpdateCatalogSkill(options)` — download and verify a signed newer package, then update an existing installation using the expected-current-digest guard; the updated Skill remains disabled.
 
-## Remote catalog (v0.4)
+
+## Remote catalog and update manager (v0.5)
 
 ```js
 import { fetchRemoteCatalog, TrustStore } from "ma-ai-skill-registry";
@@ -68,7 +70,7 @@ console.log(catalog.entries);
 
 Hosts can use `installCatalogSkill()` only after their downloader safely stages a package directory; the helper verifies the signed catalog record and canonical directory/manifest digests before calling Registry install. It never downloads or extracts an archive.\n\nPublishers can use `createCatalogEntry({ skillDirectory, packageUrl, keyId, privateKey })` to compute the canonical directory/manifest digests and sign a catalog record with Ed25519, then `createCatalogDocument(entries)` to validate the schema and reject duplicate Skill IDs. These helpers do not build or upload archives; publishers must host the corresponding package separately.
 
-The catalog client retrieves metadata only. It never downloads, installs, imports, or executes a package. HTTPS URLs must use explicitly allowlisted hosts; redirects are rejected; responses are size-limited; schema, IDs, versions, and SHA-256 fields are validated; duplicate Skill IDs are rejected. Publisher signatures are checked against the host application TrustStore and the exact identity/digest claims in each catalog record. A `verified-metadata` result verifies signed digest claims only; the actual package bytes must still be downloaded and hashed by a future downloader before installation.
+The catalog client retrieves metadata without executing package code. HTTPS URLs must use explicitly allowlisted hosts; redirects are rejected; responses are size-limited; schema, IDs, versions, and SHA-256 fields are validated; duplicate Skill IDs are rejected. Publisher signatures are checked against the host application TrustStore and the exact identity/digest claims in each catalog record. A `verified-metadata` result verifies signed digest claims only; the bounded downloader still verifies the actual unpacked package bytes before installation or update.
 
 ## Trust and provenance (v0.3)
 Each new installation records the import method (`local-directory`), registry version, import time, package SHA-256, and manifest SHA-256. The absolute source path is intentionally not retained.
@@ -82,3 +84,16 @@ These local receipts are not signed attestations and do not establish publisher 
 Older installations are reported as `legacy-unavailable`; provenance is never fabricated retroactively.
 
 See [Manifest v1](docs/manifest-v1.md), [Remote catalog format](docs/catalog-format.md), [Security model](docs/security.md), and [Static evaluation](docs/static-evaluation.md).
+
+
+### Signed update workflow (v0.5)
+
+1. Compare a validated catalog with installed versions using `findCatalogUpdates()`.
+2. Review the exact target version and current installed digest.
+3. Call `downloadAndUpdateCatalogSkill({ registry, entry, trustStore, expectedCurrentDigest })` only after the host's Agent Runtime approval gate.
+4. The downloader verifies the publisher signature, enforces archive and extraction limits, checks canonical directory digests, and calls `registry.update()`.
+5. Registry requires the expected current digest, a strictly newer version, trusted publisher attestation, and a passing static-evaluation gate. Critical findings block; non-critical findings require explicit acknowledgement.
+6. The package directory is staged on the same filesystem and swapped with a rollback copy. If the Registry state commit fails, the previous directory is restored.
+7. The updated Skill is always disabled. Previous trust receipts remain historical only; the new bytes require a fresh human trust decision before use.
+
+The update manager is designed for a single Registry writer at a time. It does not provide cross-process locking or sandbox execution.
