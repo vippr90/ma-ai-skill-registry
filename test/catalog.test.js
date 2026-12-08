@@ -361,3 +361,25 @@ test("rejects staged package bytes that differ from signed catalog digests", asy
   );
   assert.equal((await registry.list()).length, 0);
 });
+
+
+test("publisher cannot sign a Skill whose manifest entry file is missing", async t => {
+  const fs = await import("node:fs/promises");
+  const os = await import("node:os");
+  const path = await import("node:path");
+  const { createCatalogEntry } = await import("../src/index.js");
+  const base = await fs.mkdtemp(path.join(os.tmpdir(), "ma-catalog-missing-entry-"));
+  t.after(() => fs.rm(base, { recursive: true, force: true }));
+  await fs.writeFile(path.join(base, "skill.json"), JSON.stringify({
+    schemaVersion: 1, id: "ma.publisher.missing", name: "Missing Entry", version: "1.0.0",
+    description: "Missing entry fixture", author: "MA", license: "MIT", entry: "SKILL.md",
+    runtime: { name: "ma-ai", version: "*" }, capabilities: [], permissions: [], tags: []
+  }));
+  const pair = generateKeyPairSync("ed25519");
+  await assert.rejects(createCatalogEntry({
+    skillDirectory: base,
+    packageUrl: "https://raw.githubusercontent.com/example/skills/main/missing.zip",
+    keyId: "publisher",
+    privateKey: pair.privateKey
+  }), /entry file is missing/);
+});
