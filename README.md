@@ -43,7 +43,26 @@ The evaluator is static and heuristic. It does not resolve aliases, follow runti
 - `registry.enable(id, { trust: true, expectedDigest, acceptFindings? })` — explicit local trust + integrity check + static-evaluation gate; records a digest-bound approval receipt.
 - `registry.disable(id)` / `registry.remove(id)` — lifecycle management.
 
-## Remote catalog (v0.4)\n\n```js\nimport { fetchRemoteCatalog, TrustStore } from "ma-ai-skill-registry";\n\nconst trustStore = new TrustStore().addKey({\n  keyId: "publisher-2026",\n  publicKey: process.env.MA_SKILL_PUBLISHER_PUBLIC_KEY\n});\n\nconst catalog = await fetchRemoteCatalog(\n  "https://raw.githubusercontent.com/ORG/REPO/main/catalog.json",\n  { trustStore, allowedHosts: ["raw.githubusercontent.com"] }\n);\nconsole.log(catalog.entries);\n```\n\nThe catalog client retrieves metadata only. It never downloads, installs, imports, or executes a package. HTTPS URLs must use explicitly allowlisted hosts; redirects are rejected; responses are size-limited; schema, IDs, versions, and SHA-256 fields are validated; duplicate Skill IDs are rejected. Publisher signatures are checked against the host application TrustStore and the exact identity/digest claims in each catalog record. A `verified-metadata` result verifies signed digest claims only; the actual package bytes must still be downloaded and hashed by a future downloader before installation.\n\n## Trust and provenance (v0.3)
+## Remote catalog (v0.4)
+
+```js
+import { fetchRemoteCatalog, TrustStore } from "ma-ai-skill-registry";
+
+const trustStore = new TrustStore().addKey({
+  keyId: "publisher-2026",
+  publicKey: process.env.MA_SKILL_PUBLISHER_PUBLIC_KEY
+});
+
+const catalog = await fetchRemoteCatalog(
+  "https://raw.githubusercontent.com/ORG/REPO/main/catalog.json",
+  { trustStore, allowedHosts: ["raw.githubusercontent.com"] }
+);
+console.log(catalog.entries);
+```
+
+The catalog client retrieves metadata only. It never downloads, installs, imports, or executes a package. HTTPS URLs must use explicitly allowlisted hosts; redirects are rejected; responses are size-limited; schema, IDs, versions, and SHA-256 fields are validated; duplicate Skill IDs are rejected. Publisher signatures are checked against the host application TrustStore and the exact identity/digest claims in each catalog record. A `verified-metadata` result verifies signed digest claims only; the actual package bytes must still be downloaded and hashed by a future downloader before installation.
+
+## Trust and provenance (v0.3)
 Each new installation records the import method (`local-directory`), registry version, import time, package SHA-256, and manifest SHA-256. The absolute source path is intentionally not retained.
 
 Each successful enable operation appends an approval receipt bound to the exact package and manifest digests, the evaluator engine/verdict/score, and a digest of its findings. `getProvenance()` checks whether these records still match the current installed bytes. Disabling a Skill revokes active enablement but preserves the historical approval receipt.
