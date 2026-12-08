@@ -5,6 +5,7 @@ name: CI
 # Publisher signing rejects malformed Skill entry paths.
 # Remote installer tests exercise archive path and decompression limits.
 # Windows reserved device names are rejected for cross-platform installs.
+# Catalog loader retains verified publisher attestations for the install adapter.
 on:
   push:
     branches: [main]
