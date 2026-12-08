@@ -1,0 +1,153 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { generateKeyPairSync } from "node:crypto";
+import {
+  TrustStore,
+  createSkillAttestation,
+  fetchRemoteCatalog
+} from "../src/index.js";
+
+const catalogUrl = "https://raw.githubusercontent.com/example/catalog/main/index.json";
+const packageUrl = "https://raw.githubusercontent.com/example/skills/main/demo.zip";
+const packageDigest = "a".repeat(64);
+const manifestDigest = "b".repeat(64);
+
+function response(body, { status = 200, headers = {} } = {}) {
+  return {
+    ok: status >= 200 && status < 300,
+    status,
+    headers: { get: name => headers[name.toLowerCase()] ?? null },
+    text: async () => body
+  };
+}
+function entry(overrides = {}) {
+  return {
+    id: "ma.demo.skill",
+    name: "Demo Skill",
+    version: "1.2.3",
+    description: "A catalog fixture",
+    packageUrl,
+    packageDigest,
+    manifestDigest,
+    ...overrides
+  };
+}
+function document(entries = [entry()]) {
+  return JSON.stringify({ schemaVersion: 1, entries });
+}
+
+test("fetches and validates catalog metadata without downloading packages", async () => {
+  let requested;
+  const result = await fetchRemoteCatalog(catalogUrl, {
+    fetchImpl: async (url, options) => {
+      requested = { url, options };
+      return response(document());
+    }
+  });
+  assert.equal(result.count, 1);
+  assert.equal(result.entries[0].id, "ma.demo.skill");
+  assert.equal(result.entries[0].publisher.status, "not-provided");
+  assert.equal(requested.url, catalogUrl);
+  assert.equal(requested.options.redirect, "manual");
+  assert.equal(requested.options.method, "GET");
+});
+
+test("verifies publisher attestation against catalog identity and digest claims", async () => {
+  const pair = generateKeyPairSync("ed25519");
+  const trustStore = new TrustStore().addKey({ keyId: "publisher", publicKey: pair.publicKey });
+  const attestation = createSkillAttestation({
+    keyId: "publisher",
+    privateKey: pair.privateKey,
+    skillId: "ma.demo.skill",
+    version: "1.2.3",
+    packageDigest,
+    manifestDigest,
+    issuedAt: "2026-12-08T00:00:00.000Z"
+  });
+  const result = await fetchRemoteCatalog(catalogUrl, {
+    trustStore,
+    fetchImpl: async () => response(document([entry({ attestation })]))
+  });
+  assert.equal(result.entries[0].publisher.status, "verified-metadata");
+  assert.equal(result.entries[0].publisher.valid, true);
+});
+
+test("marks unsigned or unverifiable publisher metadata as untrusted", async () => {
+  const result = await fetchRemoteCatalog(catalogUrl, {
+    fetchImpl: async () => response(document([entry({ attestation: { keyId: "unknown" } })]))
+  });
+  assert.equal(result.entries[0].publisher.status, "not-checked");
+  assert.equal(result.entries[0].publisher.valid, false);
+});
+
+test("rejects catalog URLs that are not HTTPS or not allowlisted", async () => {
+  const fetchImpl = async () => response(document());
+  await assert.rejects(fetchRemoteCatalog("http://raw.githubusercontent.com/a.json", { fetchImpl }), /HTTPS/);
+  await assert.rejects(fetchRemoteCatalog("https://evil.example/a.json", { fetchImpl }), /not allowlisted/);
+});
+
+test("rejects package URLs outside the explicit host allowlist", async () => {
+  await assert.rejects(
+    fetchRemoteCatalog(catalogUrl, {
+      fetchImpl: async () => response(document([entry({ packageUrl: "https://evil.example/payload.zip" })]))
+    }),
+    /not allowlisted/
+  );
+});
+
+test("does not follow redirects", async () => {
+  await assert.rejects(
+    fetchRemoteCatalog(catalogUrl, { fetchImpl: async () => response("", { status: 302 }) }),
+    /redirects are not followed/
+  );
+});
+
+test("enforces response size limits", async () => {
+  await assert.rejects(
+    fetchRemoteCatalog(catalogUrl, {
+      maxBytes: 10,
+      fetchImpl: async () => response(document())
+    }),
+    /size limit/
+  );
+  await assert.rejects(
+    fetchRemoteCatalog(catalogUrl, {
+      maxBytes: 100,
+      fetchImpl: async () => response("", { headers: { "content-length": "1000" } })
+    }),
+    /size limit/
+  );
+});
+
+test("rejects unsupported schema, malformed entries and duplicate IDs", async () => {
+  await assert.rejects(
+    fetchRemoteCatalog(catalogUrl, { fetchImpl: async () => response(JSON.stringify({ schemaVersion: 2, entries: [] })) }),
+    /Unsupported or invalid catalog schema/
+  );
+  await assert.rejects(
+    fetchRemoteCatalog(catalogUrl, { fetchImpl: async () => response(document([entry(), entry()])) }),
+    /Duplicate Skill ID/
+  );
+  await assert.rejects(
+    fetchRemoteCatalog(catalogUrl, { fetchImpl: async () => response(document([entry({ packageDigest: "bad" })])) }),
+    /invalid SHA-256/
+  );
+});
+
+test("rejects invalid HTTP status and non-JSON responses", async () => {
+  await assert.rejects(
+    fetchRemoteCatalog(catalogUrl, { fetchImpl: async () => response("", { status: 503 }) }),
+    /HTTP 503/
+  );
+  await assert.rejects(
+    fetchRemoteCatalog(catalogUrl, { fetchImpl: async () => response("<html>not json</html>") }),
+    /not valid JSON/
+  );
+});
+
+test("rejects URL credentials, custom ports and fragments", async () => {
+  const fetchImpl = async () => response(document());
+  await assert.rejects(fetchRemoteCatalog("https://user:pass@raw.githubusercontent.com/a.json", { fetchImpl }), /credentials/);
+  await assert.rejects(fetchRemoteCatalog("https://raw.githubusercontent.com:444/a.json", { fetchImpl }), /custom ports/);
+  await assert.rejects(fetchRemoteCatalog("https://raw.githubusercontent.com/a.json#fragment", { fetchImpl }), /fragments/);
+});
