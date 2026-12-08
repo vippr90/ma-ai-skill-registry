@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "id": "ma.example.hello",
+  "name": "Hello Skill",
+  "version": "1.0.0",
+  "description": "A minimal documentation-only example skill.",
+  "author": "MA-AI",
+  "license": "MIT",
+  "entry": "SKILL.md",
+  "runtime": { "name": "ma-ai", "version": ">=0.1.0" },
+  "capabilities": ["text.read"],
+  "permissions": [],
+  "tags": ["example", "documentation"]
+}
