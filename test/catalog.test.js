@@ -501,6 +501,15 @@ test("rejects path traversal and symlink archive entries before installation", a
     downloadAndInstallCatalogSkill({ registry, entry, trustStore, fetchImpl: async () => new Response(symlink) }),
     /Unsupported tar entry type/
   );
+  const reserved = tarGzip([
+    tarFile("CON.txt", "reserved"),
+    tarFile("skill.json", manifestText),
+    tarFile("SKILL.md", skillText)
+  ]);
+  await assert.rejects(
+    downloadAndInstallCatalogSkill({ registry, entry, trustStore, fetchImpl: async () => new Response(reserved) }),
+    /Unsafe archive path/
+  );
   assert.equal((await registry.list()).length, 0);
 });
 
