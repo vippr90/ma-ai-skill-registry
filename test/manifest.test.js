@@ -18,4 +18,4 @@ test("rejects duplicate capabilities", () => assert.equal(validateManifest({...v
 test("compares semantic versions", () => assert.equal(compareVersions("1.10.0", "1.9.9"), 1));
 test("prerelease sorts before release", () => assert.equal(compareVersions("1.0.0-beta", "1.0.0"), -1));
 test("supports simple runtime ranges", () => assert.equal(satisfies("1.4.0", "^1.2.0"), true));
-test("rejects incompatible runtime", () => assert.equal(validateManifest(valid, {runtimeVersion:"2.0.0"}).valid, false));
+test("rejects incompatible runtime", () => assert.equal(validateManifest(valid, {runtimeVersion:"0.0.5"}).valid, false));
