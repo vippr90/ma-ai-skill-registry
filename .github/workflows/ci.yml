@@ -6,6 +6,7 @@ name: CI
 # Remote installer tests exercise archive path and decompression limits.
 # Windows reserved device names are rejected for cross-platform installs.
 # Catalog loader retains verified publisher attestations for the install adapter.
+# Windows-local tests skip symlink fixture only when OS policy denies symlink creation.
 on:
   push:
     branches: [main]
