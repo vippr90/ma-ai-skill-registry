@@ -43,6 +43,8 @@ The evaluator is static and heuristic. It does not resolve aliases, follow runti
 - `registry.enable(id, { trust: true, expectedDigest, acceptFindings? })` — explicit local trust + integrity check + static-evaluation gate; records a digest-bound approval receipt.
 - `registry.disable(id)` / `registry.remove(id)` — lifecycle management.
 - `fetchRemoteCatalog(url, options?)` — retrieve and verify remote catalog metadata only.
+- `createCatalogEntry(options)` / `createCatalogDocument(entries)` — build signed publisher metadata from a local Skill directory.
+- `findCatalogUpdates(catalog, installedSkills)` — compare catalog versions with local installations; reports candidates without installing.
 - `findCatalogUpdates(catalog, installedSkills)` — compare validated catalog metadata with installed versions; reports candidates and publisher-review status, but never installs.
 
 ## Remote catalog (v0.4)
@@ -61,6 +63,8 @@ const catalog = await fetchRemoteCatalog(
 );
 console.log(catalog.entries);
 ```
+
+Publishers can use `createCatalogEntry({ skillDirectory, packageUrl, keyId, privateKey })` to compute the canonical directory/manifest digests and sign a catalog record with Ed25519, then `createCatalogDocument(entries)` to validate the schema and reject duplicate Skill IDs. These helpers do not build or upload archives; publishers must host the corresponding package separately.
 
 The catalog client retrieves metadata only. It never downloads, installs, imports, or executes a package. HTTPS URLs must use explicitly allowlisted hosts; redirects are rejected; responses are size-limited; schema, IDs, versions, and SHA-256 fields are validated; duplicate Skill IDs are rejected. Publisher signatures are checked against the host application TrustStore and the exact identity/digest claims in each catalog record. A `verified-metadata` result verifies signed digest claims only; the actual package bytes must still be downloaded and hashed by a future downloader before installation.
 
