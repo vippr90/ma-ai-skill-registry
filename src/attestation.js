@@ -19,7 +19,8 @@ function validDate(value) {
   return typeof value === "string" && Number.isFinite(Date.parse(value));
 }
 
-function payloadFor({ skillId, version, packageDigest, manifestDigest, issuedAt }) {
+function payloadFor({ keyId, skillId, version, packageDigest, manifestDigest, issuedAt }) {
+  if (typeof keyId !== "string" || !KEY_ID_RE.test(keyId)) throw new TypeError("Invalid attestation keyId");
   if (typeof skillId !== "string" || !/^[a-z0-9]+(?:[.-][a-z0-9]+)*$/.test(skillId)) {
     throw new TypeError("Invalid attested Skill ID");
   }
@@ -28,7 +29,7 @@ function payloadFor({ skillId, version, packageDigest, manifestDigest, issuedAt 
     throw new TypeError("Valid packageDigest and manifestDigest are required");
   }
   if (!validDate(issuedAt)) throw new TypeError("A valid issuedAt timestamp is required");
-  return { skillId, version, packageDigest, manifestDigest, issuedAt };
+  return { keyId, skillId, version, packageDigest, manifestDigest, issuedAt };
 }
 
 /** Create a publisher-signed Ed25519 attestation for one exact Skill artifact. */
@@ -43,7 +44,7 @@ export function createSkillAttestation({
 } = {}) {
   if (typeof keyId !== "string" || !KEY_ID_RE.test(keyId)) throw new TypeError("Invalid signing keyId");
   if (!privateKey) throw new TypeError("A publisher privateKey is required");
-  const payload = payloadFor({ skillId, version, packageDigest, manifestDigest, issuedAt });
+  const payload = payloadFor({ keyId, skillId, version, packageDigest, manifestDigest, issuedAt });
   const signature = sign(null, Buffer.from(canonicalJson(payload)), createPrivateKey(privateKey)).toString("base64");
   return Object.freeze({
     schemaVersion: 1,
@@ -73,6 +74,7 @@ export function verifySkillAttestation(attestation, {
       return { valid: false, reason: "Invalid signature encoding" };
     }
     const payload = payloadFor(attestation.payload ?? {});
+    if (payload.keyId !== attestation.keyId) return { valid: false, reason: "Signed keyId does not match attestation keyId" };
     if (expectedSkillId !== undefined && payload.skillId !== expectedSkillId) {
       return { valid: false, reason: "Attested Skill ID does not match installed manifest" };
     }
@@ -105,7 +107,7 @@ export class TrustStore {
     if (typeof keyId !== "string" || !KEY_ID_RE.test(keyId)) throw new TypeError("Invalid trusted keyId");
     if (!publicKey) throw new TypeError("A trusted publicKey is required");
     if (this.#keys.has(keyId)) throw new Error(`Trusted key already exists: ${keyId}`);
-    const key = createPublicKey(publicKey);
+    const key = publicKey?.type === "public" ? publicKey : createPublicKey(publicKey);
     if (key.asymmetricKeyType !== "ed25519") throw new TypeError("Only Ed25519 public keys are supported");
     this.#keys.set(keyId, key);
     return this;
