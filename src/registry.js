@@ -92,10 +92,11 @@ export class SkillRegistry {
           throw new Error(`Publisher attestation verification failed: ${verification.reason}`);
         }
         publisherAttestation = {
-          status: "verified",
+          status: "verified-at-install",
           algorithm: verification.algorithm,
           keyId: verification.keyId,
-          issuedAt: verification.payload.issuedAt
+          issuedAt: verification.payload.issuedAt,
+          attestation
         };
       }
       const installedAt = new Date().toISOString();
@@ -192,6 +193,33 @@ export class SkillRegistry {
         trustMatchesCurrent,
         historyCount: approvals.length
       }
+    };
+  }
+
+  async verifyPublisherAttestation(id, trustStore) {
+    if (!trustStore || typeof trustStore.verify !== "function") {
+      throw new TypeError("A configured TrustStore is required");
+    }
+    const item = await this.get(id);
+    if (!item) throw new Error(`Skill not installed: ${id}`);
+    const recorded = item.provenance?.publisherAttestation;
+    if (!recorded?.attestation) {
+      return { status: "not-provided", valid: false, reason: "No publisher attestation was recorded" };
+    }
+    const integrity = await this.verify(id);
+    const verification = await trustStore.verify(recorded.attestation, {
+      expectedSkillId: item.manifest.id,
+      expectedVersion: item.manifest.version,
+      expectedPackageDigest: integrity.actual,
+      expectedManifestDigest: integrity.manifestDigest
+    });
+    return {
+      status: verification.valid && integrity.valid ? "verified-currently" : "verification-failed",
+      valid: verification.valid && integrity.valid,
+      reason: integrity.valid ? (verification.reason ?? null) : "Installed package integrity no longer matches its recorded digest",
+      keyId: recorded.keyId,
+      algorithm: recorded.algorithm,
+      integrity
     };
   }
 
