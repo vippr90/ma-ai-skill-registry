@@ -38,7 +38,8 @@ The evaluator is static and heuristic. It does not resolve aliases, follow runti
 - `new SkillRegistry(root)` — local registry.
 - `registry.install(sourceDir, { attestation?, trustStore? })` — validate/copy a package; if an attestation is supplied, require a trusted key and exact digest match.
 - `registry.list()` / `registry.get(id)` — discover installed packages.
-- `registry.verify(id)` / `registry.getProvenance(id)` — inspect package integrity, local import metadata, publisher attestation status, and trust receipts.
+- `registry.verify(id)` / `registry.getProvenance(id)` — inspect package integrity, local import metadata, publisher attestation record, and trust receipts.
+- `registry.verifyPublisherAttestation(id, trustStore)` — re-verify the recorded Ed25519 signature against the current installed bytes and an application-owned trusted key.
 - `registry.enable(id, { trust: true, expectedDigest, acceptFindings? })` — explicit local trust + integrity check + static-evaluation gate; records a digest-bound approval receipt.
 - `registry.disable(id)` / `registry.remove(id)` — lifecycle management.
 
