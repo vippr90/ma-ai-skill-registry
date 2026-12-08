@@ -1,14 +1,14 @@
 import { promises as fs } from "node:fs";
 import path from "node:path";
-import { createHash } from "node:crypto";
-import { validateManifest } from "./manifest.js";
+import { createHash, randomUUID } from "node:crypto";
+import { compareVersions, validateManifest } from "./manifest.js";
 import { evaluateSkillDirectory } from "./evaluator.js";
 import { computeSkillDigests } from "./integrity.js";
 
 const STATE_FILE = ".ma-registry.json";
 const INTEGRITY_FILE = ".ma-integrity.json";
 const ID_RE = /^[a-z0-9]+(?:[.-][a-z0-9]+)*$/;
-const REGISTRY_VERSION = "0.3.0";
+const REGISTRY_VERSION = "0.5.0";
 
 async function readJson(file) {
   return JSON.parse(await fs.readFile(file, "utf8"));
@@ -275,6 +275,184 @@ export class SkillRegistry {
     current.trustHistory.push(receipt);
     await this.#save(state);
     return { id, enabled: true, digest: check.actual, evaluation, trustReceipt: receipt };
+  }
+
+  /**
+   * Replace an installed Skill with a strictly newer, signed version.
+   * The operation is digest-guarded, stages on the same filesystem, and
+   * rolls back the package directory if the Registry state commit fails.
+   * Updated Skills are always disabled and require a fresh trust decision.
+   */
+  async update(sourceDir, {
+    expectedCurrentDigest,
+    attestation,
+    trustStore,
+    acceptFindings = false
+  } = {}) {
+    if (typeof expectedCurrentDigest !== "string" || !/^[a-f0-9]{64}$/.test(expectedCurrentDigest)) {
+      throw new Error("A reviewed expectedCurrentDigest is required for updates");
+    }
+    if (!attestation || !trustStore || typeof trustStore.verify !== "function") {
+      throw new Error("A trusted publisher attestation and configured TrustStore are required for updates");
+    }
+
+    const source = path.resolve(sourceDir);
+    const sourceStat = await fs.lstat(source);
+    if (!sourceStat.isDirectory() || sourceStat.isSymbolicLink()) {
+      throw new Error("Update source must be a real directory");
+    }
+
+    const initialState = await this.#state();
+    const initial = Object.entries(initialState.skills).find(([, item]) => item.digest === expectedCurrentDigest);
+    if (!initial) throw new Error("No installed Skill matches expectedCurrentDigest");
+    const [id, initialItem] = initial;
+    if (!ID_RE.test(id)) throw new Error("Installed Registry state contains an invalid Skill ID");
+
+    const destination = path.join(this.root, id);
+    const currentIntegrity = await this.verify(id);
+    if (!currentIntegrity.valid || currentIntegrity.actual !== expectedCurrentDigest) {
+      throw new Error("Current installed Skill changed; refusing stale update");
+    }
+
+    const stage = path.join(this.root, `.ma-update-${randomUUID()}`);
+    const backup = path.join(this.root, `.ma-backup-${randomUUID()}`);
+    let backupCreated = false;
+    let packageCommitted = false;
+
+    try {
+      await fs.cp(source, stage, {
+        recursive: true,
+        errorOnExist: true,
+        force: false,
+        dereference: false
+      });
+      const manifest = await readJson(path.join(stage, "skill.json"));
+      const validation = validateManifest(manifest, { runtimeVersion: this.runtimeVersion });
+      if (!validation.valid) throw new Error(`Invalid update manifest: ${validation.errors.join("; ")}`);
+      if (manifest.id !== id) throw new Error("Update package Skill ID does not match the installed Skill");
+      if (compareVersions(manifest.version, initialItem.version) <= 0) {
+        throw new Error("Update version must be strictly newer than the installed version");
+      }
+      const entryPath = path.resolve(stage, manifest.entry);
+      if (!entryPath.startsWith(stage + path.sep) || !(await exists(entryPath))) {
+        throw new Error("Update manifest entry is missing or outside package");
+      }
+
+      const digests = await computeSkillDigests(stage);
+      const publisher = await trustStore.verify(attestation, {
+        expectedSkillId: manifest.id,
+        expectedVersion: manifest.version,
+        expectedPackageDigest: digests.packageDigest,
+        expectedManifestDigest: digests.manifestDigest
+      });
+      if (!publisher.valid) {
+        throw new Error(`Update publisher attestation verification failed: ${publisher.reason}`);
+      }
+
+      const evaluation = await evaluateSkillDirectory(stage);
+      if (evaluation.verdict === "blocked") {
+        throw new Error("Static evaluation blocked this update; critical indicators must be removed");
+      }
+      if (evaluation.verdict === "review-required" && acceptFindings !== true) {
+        throw new Error("Static evaluation requires human review; acknowledge findings only after reviewing them");
+      }
+
+      await fs.writeFile(
+        path.join(stage, INTEGRITY_FILE),
+        JSON.stringify({ algorithm: "sha256", digest: digests.packageDigest }, null, 2) + "\n"
+      );
+
+      // Re-read state and bytes immediately before the swap to reject stale approvals.
+      const state = await this.#state();
+      const current = state.skills[id];
+      if (!current || current.digest !== expectedCurrentDigest) {
+        throw new Error("Installed Skill changed during update preparation; refusing commit");
+      }
+      const latestIntegrity = await this.verify(id);
+      if (!latestIntegrity.valid || latestIntegrity.actual !== expectedCurrentDigest) {
+        throw new Error("Installed Skill integrity changed during update preparation");
+      }
+
+      const updatedAt = new Date().toISOString();
+      const nextState = { ...state, skills: { ...state.skills } };
+      const previousVersion = current.version;
+      const nextItem = {
+        ...current,
+        version: manifest.version,
+        digest: digests.packageDigest,
+        enabled: false,
+        trustedAt: null,
+        updatedAt,
+        provenance: {
+          schemaVersion: 1,
+          sourceType: "remote-catalog-update",
+          recordedAt: updatedAt,
+          registryVersion: REGISTRY_VERSION,
+          packageDigest: digests.packageDigest,
+          manifestDigest: digests.manifestDigest,
+          updatedFrom: {
+            version: previousVersion,
+            packageDigest: expectedCurrentDigest
+          },
+          publisherAttestation: {
+            status: "verified-at-install",
+            algorithm: publisher.algorithm,
+            keyId: publisher.keyId,
+            issuedAt: publisher.payload.issuedAt,
+            attestation
+          }
+        },
+        trustHistory: Array.isArray(current.trustHistory) ? current.trustHistory : [],
+        updateHistory: [
+          ...(Array.isArray(current.updateHistory) ? current.updateHistory : []),
+          {
+            fromVersion: previousVersion,
+            toVersion: manifest.version,
+            fromDigest: expectedCurrentDigest,
+            toDigest: digests.packageDigest,
+            updatedAt
+          }
+        ].slice(-100)
+      };
+      nextState.skills[id] = nextItem;
+
+      await fs.rename(destination, backup);
+      backupCreated = true;
+      try {
+        await fs.rename(stage, destination);
+        packageCommitted = true;
+        await this.#save(nextState);
+      } catch (error) {
+        if (packageCommitted) await fs.rm(destination, { recursive: true, force: true });
+        if (backupCreated) {
+          await fs.rename(backup, destination);
+          backupCreated = false;
+        }
+        throw error;
+      }
+
+      let backupCleanupWarning = null;
+      try {
+        await fs.rm(backup, { recursive: true, force: true });
+        backupCreated = false;
+      } catch (error) {
+        backupCleanupWarning = error.message;
+      }
+      return {
+        id,
+        version: manifest.version,
+        previousVersion,
+        digest: digests.packageDigest,
+        enabled: false,
+        evaluation,
+        publisher: { status: "verified-at-install", keyId: publisher.keyId },
+        backupCleanupWarning
+      };
+    } finally {
+      await fs.rm(stage, { recursive: true, force: true });
+      // A backup is retained only if a rollback itself failed; do not delete it
+      // automatically because it may be the only recoverable prior package.
+    }
   }
 
   async disable(id) {

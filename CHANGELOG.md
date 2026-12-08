@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.5.0 - 2026-12-08
+- Add signed, digest-guarded Skill updates with staged verification, static-evaluation gates, atomic directory replacement, rollback on state-commit failure, and bounded update history.
+- Updated packages are always disabled and require a fresh trust decision; previous approval receipts remain historical and do not authorize the new bytes.
+- Add a signed remote catalog archive update pipeline using the bounded gzip/ustar extractor.
+- Correct Registry provenance metadata to report the actual package release version.
+
+## 0.4.0 - 2026-12-08
+- Correct installation provenance to record the actual Registry package version (0.4.0).
+- Add bounded HTTPS-only remote catalog metadata retrieval with host allowlists, redirect rejection, timeouts, and response size limits.
+- Validate catalog schema, Skill IDs, SemVer, package URLs, SHA-256 digests, and duplicate IDs.
+- Verify Ed25519 publisher attestations against host-owned TrustStore keys and exact catalog digest claims.
+- Add signed catalog publishing helpers for local Skill directories and schema-validated catalog documents.
+- Add staged-directory installation gated by trusted publisher signature and exact canonical digests.
+- Add a bounded gzip/ustar downloader and extractor that rejects traversal, links, special files, reserved metadata paths, and oversized archives before installation.
+- Add installed-version update discovery without automatic installation.
+- Enforce catalog response size limits while streaming, before buffering oversized responses.
+- Keep remote catalog discovery metadata-only; no package download, installation, import, or execution.
+
 ## 0.3.0 - 2026-12-08
 - Record privacy-preserving installation provenance for new Skills.
 - Add digest-bound trust approval receipts and preserve approval history across disable operations.

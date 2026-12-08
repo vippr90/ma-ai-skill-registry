@@ -1,7 +1,7 @@
 {
   "name": "ma-ai-skill-registry",
-  "version": "0.3.0",
-  "description": "Local registry and trust lifecycle for MA-AI Skills",
+  "version": "0.5.0",
+  "description": "Remote metadata catalog and local trust lifecycle for MA-AI Skills",
   "type": "module",
   "engines": {
     "node": ">=20"
