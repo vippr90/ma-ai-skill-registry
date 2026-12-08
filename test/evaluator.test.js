@@ -49,6 +49,14 @@ test("refuses symlinks", async t => {
   const outside = path.join(os.tmpdir(), "ma-outside-" + process.pid);
   await fs.writeFile(outside, "outside");
   t.after(() => fs.rm(outside, { force: true }));
-  await fs.symlink(outside, path.join(root, "linked.txt"));
+  try {
+    await fs.symlink(outside, path.join(root, "linked.txt"));
+  } catch (error) {
+    if (["EPERM", "EACCES", "ENOTSUP"].includes(error.code)) {
+      t.skip("Symlink creation is not permitted on this host");
+      return;
+    }
+    throw error;
+  }
   await assert.rejects(() => evaluateSkillDirectory(root), /symbolic link/);
 });
