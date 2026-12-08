@@ -203,3 +203,36 @@ test("marks signed update metadata as publisher-verified but never installs it",
   assert.equal(updates[0].publisherVerified, true);
   assert.equal(updates[0].requiresPublisherReview, false);
 });
+
+
+test("aborts oversized streamed catalog bodies before buffering the full response", async () => {
+  let cancelled = false;
+  let index = 0;
+  const chunks = [Buffer.from("x".repeat(60)), Buffer.from("y".repeat(60))];
+  const streamedResponse = {
+    ok: true,
+    status: 200,
+    headers: { get: () => null },
+    body: {
+      getReader() {
+        return {
+          async read() {
+            if (index >= chunks.length) return { done: true };
+            return { done: false, value: chunks[index++] };
+          },
+          async cancel() { cancelled = true; },
+          releaseLock() {}
+        };
+      }
+    }
+  };
+  await assert.rejects(
+    fetchRemoteCatalog(catalogUrl, {
+      maxBytes: 100,
+      fetchImpl: async () => streamedResponse
+    }),
+    /size limit/
+  );
+  assert.equal(cancelled, true);
+  assert.equal(index, 2);
+});
