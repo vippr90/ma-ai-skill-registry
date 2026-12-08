@@ -159,6 +159,7 @@ export async function fetchRemoteCatalog(catalogUrl, {
       packageUrl: entry.packageUrl,
       packageDigest: entry.packageDigest,
       manifestDigest: entry.manifestDigest,
+      attestation: entry.attestation ?? null,
       publisher
     };
   });
