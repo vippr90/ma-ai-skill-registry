@@ -45,7 +45,8 @@ The evaluator is static and heuristic. It does not resolve aliases, follow runti
 - `fetchRemoteCatalog(url, options?)` — retrieve and verify remote catalog metadata only.
 - `createCatalogEntry(options)` / `createCatalogDocument(entries)` — build signed publisher metadata from a local Skill directory.
 - `findCatalogUpdates(catalog, installedSkills)` — compare catalog versions with local installations; reports candidates without installing.
-- `installCatalogSkill({ registry, entry, stagedDirectory, trustStore })` — verify publisher signature and staged directory digests before installation; archive download/extraction remains host-controlled.
+- `installCatalogSkill({ registry, entry, stagedDirectory, trustStore })` — verify publisher signature and staged directory digests before installation.
+- `downloadAndInstallCatalogSkill(options)` — download a signed `.tar.gz` package, safely extract bounded POSIX ustar entries, verify directory digests, and install disabled.
 - `findCatalogUpdates(catalog, installedSkills)` — compare validated catalog metadata with installed versions; reports candidates and publisher-review status, but never installs.
 
 ## Remote catalog (v0.4)
