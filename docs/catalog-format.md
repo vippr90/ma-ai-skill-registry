@@ -71,8 +71,8 @@ await writeFile("./public/catalog.json", JSON.stringify(catalog, null, 2) + "\n"
 2. Call `fetchRemoteCatalog(url, { trustStore, allowedHosts })`.
 3. Treat `publisher.status === "verified-metadata"` as proof only that the trusted key signed the listed Skill identity and digest claims. It is not a safety certification.
 4. Compare with installed packages using `findCatalogUpdates(catalog, await registry.list())`. Unsigned or untrusted publisher records are marked for review.
-5. If a human-authorized install is chosen, the host downloader retrieves the artifact and safely extracts it into a temporary staging directory. It must enforce archive size, expanded size, file-count, path traversal, symlink/hardlink, and special-file protections.
-6. Call `installCatalogSkill({ registry, entry, stagedDirectory, trustStore, allowedHosts })`. The helper verifies the publisher signature and canonical directory/manifest digests, then delegates to Registry installation.
+5. If a human-authorized install is chosen, call `downloadAndInstallCatalogSkill({ registry, entry, trustStore, allowedHosts })` for a gzip-compressed POSIX ustar package. The helper enforces compressed/expanded size limits, file-count and per-file limits, path traversal checks, reserved-name checks, and rejects symlinks, hardlinks, devices, and unsupported tar extensions. It verifies canonical directory/manifest digests before Registry installation.
+6. For other archive formats or a host-controlled downloader, stage the package safely and call `installCatalogSkill({ registry, entry, stagedDirectory, trustStore, allowedHosts })`.
 7. Review the installed Skill and static-evaluation report. Enablement remains a separate explicit trust decision.
 
 The Registry does not automatically download, install, enable, update, or execute Skills. No updater should silently replace an installed package.
@@ -83,5 +83,5 @@ The Registry does not automatically download, install, enable, update, or execut
 - A compromised publisher key can sign malicious packages.
 - Local Registry JSON state and trust receipts are not tamper-proof against a hostile local process.
 - Static evaluation is heuristic and is not a sandbox.
-- Archive extraction is deliberately host-controlled and must be implemented with strict resource and path limits.
+- The built-in archive installer supports only gzip-compressed POSIX ustar. ZIP, PAX, GNU long-name, and other archive formats are rejected; hosts needing them must supply a separately reviewed extractor with strict resource and path limits.
 - The current update checker reports candidates only; it does not install updates or roll back versions.
