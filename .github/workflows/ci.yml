@@ -1,5 +1,6 @@
 name: CI
 # Exercise stacked feature branches as well as main-targeted pull requests.
+# Catalog and provenance changes are validated together across supported Node LTS lines.
 on:
   push:
     branches: [main]
