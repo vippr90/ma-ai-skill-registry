@@ -85,7 +85,7 @@ export function verifySkillAttestation(attestation, {
     if (expectedManifestDigest !== undefined && payload.manifestDigest !== expectedManifestDigest) {
       return { valid: false, reason: "Attested manifest digest does not match installed manifest" };
     }
-    const key = createPublicKey(publicKey);
+    const key = publicKey?.type === "public" ? publicKey : createPublicKey(publicKey);
     if (key.asymmetricKeyType !== "ed25519") return { valid: false, reason: "Trusted key is not Ed25519" };
     const signature = Buffer.from(attestation.signature, "base64");
     const valid = verify(null, Buffer.from(canonicalJson(payload)), key, signature);
