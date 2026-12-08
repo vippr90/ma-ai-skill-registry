@@ -1,0 +1,10 @@
+{
+  "name": "ma-ai-skill-registry",
+  "version": "0.1.0",
+  "description": "Local registry and trust lifecycle for MA-AI Skills",
+  "type": "module",
+  "engines": { "node": ">=20" },
+  "exports": { ".": "./src/index.js" },
+  "scripts": { "test": "node --test", "test:coverage": "node --test" },
+  "license": "MIT"
+}
