@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.0 - 2026-12-08
+- Record privacy-preserving installation provenance for new Skills.
+- Add digest-bound trust approval receipts and preserve approval history across disable operations.
+- Add provenance inspection with current-byte consistency checks and explicit legacy handling.
+- Document that local receipts are not signed attestations or publisher identity proofs.
+
 ## 0.2.0 - 2026-12-08
 - Add static-only Skill evaluator with bounded text-file scanning and heuristic risk findings.
 - Add registry evaluation API and activation gate: critical indicators block; non-critical findings require explicit human acknowledgement.
