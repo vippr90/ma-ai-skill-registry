@@ -130,7 +130,8 @@ test("TrustStore rejects duplicate IDs and non-Ed25519 public keys", async t => 
 });
 
 test("signed key ID cannot be rewritten after signing", async t => {
-  const {source,registry,privateKey,trustStore} = await fixture(t);
+  const {source,registry,privateKey,publicKey,trustStore} = await fixture(t);
+  trustStore.addKey({ keyId:"another-publisher", publicKey });
   const attestation = await makeAttestation(source, privateKey);
   const rewritten = { ...attestation, keyId:"another-publisher" };
   await assert.rejects(
