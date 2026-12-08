@@ -171,3 +171,35 @@ test("rejects URL credentials, custom ports and fragments", async () => {
   await assert.rejects(fetchRemoteCatalog("https://raw.githubusercontent.com:444/a.json", { fetchImpl }), /custom ports/);
   await assert.rejects(fetchRemoteCatalog("https://raw.githubusercontent.com/a.json#fragment", { fetchImpl }), /fragments/);
 });
+
+
+test("finds only newer versions and flags unsigned publishers for review", async () => {
+  const { findCatalogUpdates } = await import("../src/index.js");
+  const catalog = {
+    schemaVersion: 1,
+    entries: [
+      { ...entry(), publisher: { status: "not-provided", valid: false } },
+      { ...entry({ id: "ma.same.skill", version: "1.0.0" }), publisher: { status: "verified-metadata", valid: true } },
+      { ...entry({ id: "ma.downgrade.skill", version: "1.0.0" }), publisher: { status: "verified-metadata", valid: true } }
+    ]
+  };
+  const updates = findCatalogUpdates(catalog, [
+    { id: "ma.demo.skill", version: "1.0.0" },
+    { id: "ma.same.skill", version: "1.0.0" },
+    { id: "ma.downgrade.skill", version: "2.0.0" }
+  ]);
+  assert.equal(updates.length, 1);
+  assert.equal(updates[0].availableVersion, "1.2.3");
+  assert.equal(updates[0].publisherVerified, false);
+  assert.equal(updates[0].requiresPublisherReview, true);
+});
+
+test("marks signed update metadata as publisher-verified but never installs it", async () => {
+  const { findCatalogUpdates } = await import("../src/index.js");
+  const updates = findCatalogUpdates({
+    schemaVersion: 1,
+    entries: [{ ...entry(), publisher: { status: "verified-metadata", valid: true } }]
+  }, [{ id: "ma.demo.skill", version: "1.0.0" }]);
+  assert.equal(updates[0].publisherVerified, true);
+  assert.equal(updates[0].requiresPublisherReview, false);
+});
