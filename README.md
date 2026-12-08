@@ -42,6 +42,27 @@ The evaluator is static and heuristic. It does not resolve aliases, follow runti
 - `registry.verifyPublisherAttestation(id, trustStore)` — re-verify the recorded Ed25519 signature against the current installed bytes and an application-owned trusted key.
 - `registry.enable(id, { trust: true, expectedDigest, acceptFindings? })` — explicit local trust + integrity check + static-evaluation gate; records a digest-bound approval receipt.
 - `registry.disable(id)` / `registry.remove(id)` — lifecycle management.
+- `fetchRemoteCatalog(url, options?)` — retrieve and verify remote catalog metadata only.
+- `findCatalogUpdates(catalog, installedSkills)` — compare validated catalog metadata with installed versions; reports candidates and publisher-review status, but never installs.
+
+## Remote catalog (v0.4)
+
+```js
+import { fetchRemoteCatalog, TrustStore } from "ma-ai-skill-registry";
+
+const trustStore = new TrustStore().addKey({
+  keyId: "publisher-2026",
+  publicKey: process.env.MA_SKILL_PUBLISHER_PUBLIC_KEY
+});
+
+const catalog = await fetchRemoteCatalog(
+  "https://raw.githubusercontent.com/ORG/REPO/main/catalog.json",
+  { trustStore, allowedHosts: ["raw.githubusercontent.com"] }
+);
+console.log(catalog.entries);
+```
+
+The catalog client retrieves metadata only. It never downloads, installs, imports, or executes a package. HTTPS URLs must use explicitly allowlisted hosts; redirects are rejected; responses are size-limited; schema, IDs, versions, and SHA-256 fields are validated; duplicate Skill IDs are rejected. Publisher signatures are checked against the host application TrustStore and the exact identity/digest claims in each catalog record. A `verified-metadata` result verifies signed digest claims only; the actual package bytes must still be downloaded and hashed by a future downloader before installation.
 
 ## Trust and provenance (v0.3)
 Each new installation records the import method (`local-directory`), registry version, import time, package SHA-256, and manifest SHA-256. The absolute source path is intentionally not retained.
