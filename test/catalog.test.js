@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { generateKeyPairSync } from "node:crypto";
+import { gzipSync } from "node:zlib";
 import {
   TrustStore,
   createSkillAttestation,
@@ -382,4 +383,177 @@ test("publisher cannot sign a Skill whose manifest entry file is missing", async
     keyId: "publisher",
     privateKey: pair.privateKey
   }), /entry file is missing/);
+});
+
+
+function tarHeader(name, size, type = "0") {
+  const header = Buffer.alloc(512);
+  header.write(name, 0, 100, "utf8");
+  const octal = (value, offset, length) => {
+    header.write(value.toString(8).padStart(length - 1, "0") + "\0", offset, length, "ascii");
+  };
+  octal(0o644, 100, 8);
+  octal(0, 108, 8);
+  octal(0, 116, 8);
+  octal(size, 124, 12);
+  octal(0, 136, 12);
+  header.fill(0x20, 148, 156);
+  header[156] = type.charCodeAt(0);
+  header.write("ustar\0", 257, 6, "ascii");
+  header.write("00", 263, 2, "ascii");
+  let checksum = 0;
+  for (const byte of header) checksum += byte;
+  header.write(checksum.toString(8).padStart(6, "0") + "\0 ", 148, 8, "ascii");
+  return header;
+}
+
+function tarFile(name, content, type = "0") {
+  const data = Buffer.from(content);
+  const header = tarHeader(name, type === "5" ? 0 : data.length, type);
+  const padding = Buffer.alloc((512 - (data.length % 512)) % 512);
+  return Buffer.concat([header, type === "5" ? Buffer.alloc(0) : data, padding]);
+}
+
+function tarGzip(entries) {
+  return gzipSync(Buffer.concat([...entries, Buffer.alloc(1024)]));
+}
+
+async function signedFixture(t, id = "ma.archive.demo") {
+  const fs = await import("node:fs/promises");
+  const os = await import("node:os");
+  const path = await import("node:path");
+  const { createCatalogEntry, computeSkillDigests } = await import("../src/index.js");
+  const base = await fs.mkdtemp(path.join(os.tmpdir(), "ma-archive-installer-"));
+  t.after(() => fs.rm(base, { recursive: true, force: true }));
+  const source = path.join(base, "source");
+  await fs.mkdir(source);
+  const manifest = {
+    schemaVersion: 1, id, name: "Archive Demo", version: "1.0.0",
+    description: "Safe archive fixture", author: "MA", license: "MIT", entry: "SKILL.md",
+    runtime: { name: "ma-ai", version: "*" }, capabilities: [], permissions: [], tags: ["test"]
+  };
+  const manifestText = JSON.stringify(manifest, null, 2);
+  const skillText = "# Archive Demo\n";
+  await fs.writeFile(path.join(source, "skill.json"), manifestText);
+  await fs.writeFile(path.join(source, "SKILL.md"), skillText);
+  const pair = generateKeyPairSync("ed25519");
+  const trustStore = new TrustStore().addKey({ keyId: "archive-publisher", publicKey: pair.publicKey });
+  const entry = await createCatalogEntry({
+    skillDirectory: source,
+    packageUrl: "https://raw.githubusercontent.com/example/skills/main/archive-demo.tar.gz",
+    keyId: "archive-publisher",
+    privateKey: pair.privateKey,
+    issuedAt: "2026-12-08T00:00:00.000Z"
+  });
+  const archive = tarGzip([
+    tarFile("skill.json", manifestText),
+    tarFile("SKILL.md", skillText)
+  ]);
+  return { base, source, entry, trustStore, archive, pair, manifestText, skillText };
+}
+
+test("downloads, safely extracts, verifies and installs a signed ustar.gz Skill", async t => {
+  const { entry, trustStore, archive } = await signedFixture(t);
+  const { SkillRegistry, downloadAndInstallCatalogSkill } = await import("../src/index.js");
+  const base = await import("node:os").then(os => os.tmpdir());
+  const registry = new SkillRegistry((await import("node:path")).join(base, "ma-archive-registry-" + process.pid));
+  t.after(async () => {
+    const fs = await import("node:fs/promises");
+    await fs.rm(registry.root, { recursive: true, force: true });
+  });
+  const installed = await downloadAndInstallCatalogSkill({
+    registry,
+    entry,
+    trustStore,
+    fetchImpl: async () => new Response(archive, { status: 200 })
+  });
+  assert.equal(installed.id, "ma.archive.demo");
+  assert.equal(installed.enabled, false);
+  const provenance = await registry.getProvenance(installed.id);
+  assert.equal(provenance.provenance.publisherAttestation.status, "verified-at-install");
+  assert.equal((await registry.verify(installed.id)).valid, true);
+});
+
+test("rejects path traversal and symlink archive entries before installation", async t => {
+  const { entry, trustStore, archive, manifestText, skillText } = await signedFixture(t, "ma.archive.traversal");
+  const { SkillRegistry, downloadAndInstallCatalogSkill } = await import("../src/index.js");
+  const fs = await import("node:fs/promises");
+  const os = await import("node:os");
+  const path = await import("node:path");
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), "ma-archive-reject-"));
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  const registry = new SkillRegistry(path.join(root, "registry"));
+  const traversal = tarGzip([
+    tarFile("../outside.txt", "escape"),
+    tarFile("skill.json", manifestText),
+    tarFile("SKILL.md", skillText)
+  ]);
+  await assert.rejects(
+    downloadAndInstallCatalogSkill({ registry, entry, trustStore, fetchImpl: async () => new Response(traversal) }),
+    /Unsafe archive path/
+  );
+  const symlink = tarGzip([
+    tarFile("link", "SKILL.md", "2"),
+    tarFile("skill.json", manifestText),
+    tarFile("SKILL.md", skillText)
+  ]);
+  await assert.rejects(
+    downloadAndInstallCatalogSkill({ registry, entry, trustStore, fetchImpl: async () => new Response(symlink) }),
+    /Unsupported tar entry type/
+  );
+  assert.equal((await registry.list()).length, 0);
+});
+
+test("rejects unsigned or invalidly signed catalog entries before network access", async t => {
+  const { entry, trustStore } = await signedFixture(t, "ma.archive.untrusted");
+  let requests = 0;
+  const altered = { ...entry, attestation: { ...entry.attestation, signature: "AAAA" } };
+  const { SkillRegistry, downloadAndInstallCatalogSkill } = await import("../src/index.js");
+  const fs = await import("node:fs/promises");
+  const os = await import("node:os");
+  const path = await import("node:path");
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), "ma-archive-untrusted-"));
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  const registry = new SkillRegistry(path.join(root, "registry"));
+  await assert.rejects(
+    downloadAndInstallCatalogSkill({
+      registry,
+      entry: altered,
+      trustStore,
+      fetchImpl: async () => { requests++; return new Response("never"); }
+    }),
+    /not trusted/
+  );
+  assert.equal(requests, 0);
+  assert.equal((await registry.list()).length, 0);
+});
+
+test("enforces compressed archive size limits and signed directory digest", async t => {
+  const { entry, trustStore, archive, manifestText, skillText } = await signedFixture(t, "ma.archive.limits");
+  const { SkillRegistry, downloadAndInstallCatalogSkill } = await import("../src/index.js");
+  const fs = await import("node:fs/promises");
+  const os = await import("node:os");
+  const path = await import("node:path");
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), "ma-archive-limits-"));
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  const registry = new SkillRegistry(path.join(root, "registry"));
+  await assert.rejects(
+    downloadAndInstallCatalogSkill({
+      registry, entry, trustStore, maxArchiveBytes: 10,
+      fetchImpl: async () => new Response(archive)
+    }),
+    /size limit/
+  );
+  const alteredArchive = tarGzip([
+    tarFile("skill.json", manifestText),
+    tarFile("SKILL.md", skillText + "tampered\n")
+  ]);
+  await assert.rejects(
+    downloadAndInstallCatalogSkill({
+      registry, entry, trustStore,
+      fetchImpl: async () => new Response(alteredArchive)
+    }),
+    /do not match the signed catalog digests/
+  );
+  assert.equal((await registry.list()).length, 0);
 });
