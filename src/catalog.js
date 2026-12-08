@@ -136,3 +136,44 @@ export async function fetchRemoteCatalog(catalogUrl, {
     entries
   };
 }
+
+
+/**
+ * Compare validated catalog metadata with installed registry records.
+ * Returns candidates only; it never downloads or installs an update.
+ */
+export function findCatalogUpdates(catalog, installedSkills) {
+  if (!catalog || catalog.schemaVersion !== 1 || !Array.isArray(catalog.entries)) {
+    throw new TypeError("A validated schemaVersion 1 catalog is required");
+  }
+  if (!Array.isArray(installedSkills)) throw new TypeError("installedSkills must be an array");
+  const installed = new Map();
+  for (const item of installedSkills) {
+    if (!item || typeof item.id !== "string" || typeof item.version !== "string") {
+      throw new TypeError("Each installed Skill must include id and version");
+    }
+    installed.set(item.id, item);
+  }
+  return catalog.entries
+    .filter(entry => {
+      const current = installed.get(entry.id);
+      return current && compareVersions(entry.version, current.version) > 0;
+    })
+    .map(entry => {
+      const current = installed.get(entry.id);
+      const publisherVerified = entry.publisher?.valid === true &&
+        entry.publisher?.status === "verified-metadata";
+      return {
+        id: entry.id,
+        name: entry.name,
+        currentVersion: current.version,
+        availableVersion: entry.version,
+        publisherVerified,
+        requiresPublisherReview: !publisherVerified,
+        packageDigest: entry.packageDigest,
+        manifestDigest: entry.manifestDigest,
+        packageUrl: entry.packageUrl
+      };
+    })
+    .sort((a, b) => a.id.localeCompare(b.id));
+}
