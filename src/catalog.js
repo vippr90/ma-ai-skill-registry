@@ -360,7 +360,7 @@ function safeTarSegments(rawName) {
   const segments = name.split("/");
   if (!segments.length || segments.some(part =>
     !part || part === "." || part === ".." || /[<>:"|?*]/.test(part) ||
-    /[. ]$/.test(part) || /^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\\..*)?$/i.test(part)
+    /[. ]$/.test(part) || /^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\..*)?$/i.test(part)
   )) {
     throw new Error(`Unsafe archive path: ${rawName}`);
   }
