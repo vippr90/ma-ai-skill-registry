@@ -486,12 +486,7 @@ async function extractSafeTar(tarBytes, destination, {
   if (!ended) throw new Error("Tar archive is missing its end marker");
 }
 
-/**
- * Download a signed catalog artifact, safely unpack a bounded ustar.gz package,
- * verify its canonical directory digests, and install it disabled.
- */
-export async function downloadAndInstallCatalogSkill({
-  registry,
+async function stageSignedCatalogArchive({
   entry,
   trustStore,
   allowedHosts = DEFAULT_ALLOWED_HOSTS,
@@ -502,7 +497,6 @@ export async function downloadAndInstallCatalogSkill({
   maxFileBytes = 1024 * 1024,
   timeoutMs = 15_000
 } = {}) {
-  if (!registry || typeof registry.install !== "function") throw new TypeError("A compatible SkillRegistry is required");
   if (!trustStore || typeof trustStore.verify !== "function") throw new TypeError("A configured TrustStore is required");
   if (typeof fetchImpl !== "function") throw new TypeError("A Fetch-compatible fetchImpl is required");
   if (!Array.isArray(allowedHosts) || allowedHosts.length === 0 ||
@@ -556,9 +550,49 @@ export async function downloadAndInstallCatalogSkill({
         actual.manifestDigest !== validated.manifestDigest) {
       throw new Error("Downloaded Skill bytes do not match the signed catalog digests");
     }
+    return { stage, validated, publisher };
+  } catch (error) {
+    await fs.rm(stage, { recursive: true, force: true });
+    throw error;
+  }
+}
+
+/**
+ * Download a signed catalog artifact, safely unpack a bounded ustar.gz package,
+ * verify its canonical directory digests, and install it disabled.
+ */
+export async function downloadAndInstallCatalogSkill(options = {}) {
+  const { registry } = options;
+  if (!registry || typeof registry.install !== "function") throw new TypeError("A compatible SkillRegistry is required");
+  const { stage, validated } = await stageSignedCatalogArchive(options);
+  try {
     return await registry.install(stage, {
       attestation: validated.attestation,
-      trustStore
+      trustStore: options.trustStore
+    });
+  } finally {
+    await fs.rm(stage, { recursive: true, force: true });
+  }
+}
+
+/**
+ * Download and verify a signed catalog update, then atomically replace the
+ * installed version using the Registry's expected-digest guarded update API.
+ * The updated Skill is always disabled and requires a fresh trust decision.
+ */
+export async function downloadAndUpdateCatalogSkill(options = {}) {
+  const { registry, expectedCurrentDigest, acceptFindings = false } = options;
+  if (!registry || typeof registry.update !== "function") throw new TypeError("A compatible SkillRegistry update() API is required");
+  if (typeof expectedCurrentDigest !== "string" || !validDigest(expectedCurrentDigest)) {
+    throw new TypeError("A reviewed expectedCurrentDigest is required");
+  }
+  const { stage, validated } = await stageSignedCatalogArchive(options);
+  try {
+    return await registry.update(stage, {
+      expectedCurrentDigest,
+      attestation: validated.attestation,
+      trustStore: options.trustStore,
+      acceptFindings
     });
   } finally {
     await fs.rm(stage, { recursive: true, force: true });
