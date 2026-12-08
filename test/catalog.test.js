@@ -285,3 +285,79 @@ test("catalog document builder rejects duplicate Skill IDs", async () => {
   const duplicate = entry();
   assert.throws(() => createCatalogDocument([duplicate, duplicate]), /Duplicate Skill ID/);
 });
+
+
+test("installs only a staged directory whose bytes match a trusted signed catalog entry", async t => {
+  const fs = await import("node:fs/promises");
+  const os = await import("node:os");
+  const path = await import("node:path");
+  const { createCatalogEntry, installCatalogSkill } = await import("../src/index.js");
+  const { SkillRegistry } = await import("../src/index.js");
+  const base = await fs.mkdtemp(path.join(os.tmpdir(), "ma-catalog-install-"));
+  t.after(() => fs.rm(base, { recursive: true, force: true }));
+  const source = path.join(base, "source");
+  const registryRoot = path.join(base, "registry");
+  await fs.mkdir(source);
+  await fs.writeFile(path.join(source, "skill.json"), JSON.stringify({
+    schemaVersion: 1,
+    id: "ma.publisher.install",
+    name: "Install Fixture",
+    version: "1.0.0",
+    description: "A staged install fixture",
+    author: "MA",
+    license: "MIT",
+    entry: "SKILL.md",
+    runtime: { name: "ma-ai", version: "*" },
+    capabilities: [],
+    permissions: [],
+    tags: ["test"]
+  }, null, 2));
+  await fs.writeFile(path.join(source, "SKILL.md"), "# Install fixture\n");
+  const pair = generateKeyPairSync("ed25519");
+  const trustStore = new TrustStore().addKey({ keyId: "publisher", publicKey: pair.publicKey });
+  const entry = await createCatalogEntry({
+    skillDirectory: source,
+    packageUrl: "https://raw.githubusercontent.com/example/skills/main/install.zip",
+    keyId: "publisher",
+    privateKey: pair.privateKey,
+    issuedAt: "2026-12-08T00:00:00.000Z"
+  });
+  const registry = new SkillRegistry(registryRoot);
+  const installed = await installCatalogSkill({ registry, entry, stagedDirectory: source, trustStore });
+  assert.equal(installed.id, "ma.publisher.install");
+  assert.equal(installed.enabled, false);
+  const provenance = await registry.getProvenance(installed.id);
+  assert.equal(provenance.provenance.publisherAttestation.status, "verified-at-install");
+});
+
+test("rejects staged package bytes that differ from signed catalog digests", async t => {
+  const fs = await import("node:fs/promises");
+  const os = await import("node:os");
+  const path = await import("node:path");
+  const { createCatalogEntry, installCatalogSkill, SkillRegistry } = await import("../src/index.js");
+  const base = await fs.mkdtemp(path.join(os.tmpdir(), "ma-catalog-tamper-"));
+  t.after(() => fs.rm(base, { recursive: true, force: true }));
+  const source = path.join(base, "source");
+  await fs.mkdir(source);
+  await fs.writeFile(path.join(source, "skill.json"), JSON.stringify({
+    schemaVersion: 1, id: "ma.publisher.tamper", name: "Tamper Fixture", version: "1.0.0",
+    description: "A tamper fixture", author: "MA", license: "MIT", entry: "SKILL.md",
+    runtime: { name: "ma-ai", version: "*" }, capabilities: [], permissions: [], tags: []
+  }));
+  await fs.writeFile(path.join(source, "SKILL.md"), "# Original\n");
+  const pair = generateKeyPairSync("ed25519");
+  const trustStore = new TrustStore().addKey({ keyId: "publisher", publicKey: pair.publicKey });
+  const entry = await createCatalogEntry({
+    skillDirectory: source,
+    packageUrl: "https://raw.githubusercontent.com/example/skills/main/tamper.zip",
+    keyId: "publisher",
+    privateKey: pair.privateKey
+  });
+  await fs.appendFile(path.join(source, "SKILL.md"), "tampered\n");
+  const registry = new SkillRegistry(path.join(base, "registry"));
+  await assert.rejects(
+    installCatalogSkill({ registry, entry, stagedDirectory: source, trustStore }),
+    /do not match the signed catalog digests/
+  );
+  assert.equal((await registry.list()).length, 0);
+});
