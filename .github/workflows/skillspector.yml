@@ -1,0 +1,47 @@
+name: SkillSpector deep skill scan
+
+on:
+  pull_request:
+    paths:
+      - "skills/**"
+      - ".github/workflows/skillspector.yml"
+  push:
+    paths:
+      - "skills/**"
+      - ".github/workflows/skillspector.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  scan:
+    if: ${{ hashFiles('skills/**') != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.13
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Install pinned SkillSpector release source
+        run: |
+          python -m pip install --disable-pip-version-check \
+            "git+https://github.com/NVIDIA/skillspector.git@87229b3e73177bf1970d27915b3716ecb3d78eb9"
+
+      - name: Scan skills (static analysis only; no model/API credentials)
+        run: |
+          skillspector scan ./skills --recursive --no-llm \
+            --format json --output skillspector-report.json --fail-on-findings
+
+      - name: Preserve scan report
+        if: ${{ always() && hashFiles('skillspector-report.json') != '' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: skillspector-report
+          path: skillspector-report.json
+          if-no-files-found: ignore
