@@ -82,7 +82,10 @@ export function createEvolutionHistoryEntry({
 /** Return a new immutable history snapshot; neither input records nor history are mutated. */
 export function appendEvolutionHistory(history, entry) {
   validateEvolutionHistory(history);
-  if (!entry || entry.schemaVersion !== 1) throw new TypeError("A schema v1 history entry is required");
+  if (!entry || entry.schemaVersion !== 1 || typeof entry.skillId !== "string" ||
+      typeof entry.version !== "string" || typeof entry.digest !== "string") {
+    throw new TypeError("Malformed schema v1 evolution history entry");
+  }
   const snapshot = history.map(item => createEvolutionHistoryEntry(item));
   snapshot.push(createEvolutionHistoryEntry(entry));
   validateEvolutionHistory(snapshot);
