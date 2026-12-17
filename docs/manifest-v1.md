@@ -27,3 +27,8 @@ The first implementation supports exact versions, `*`, `>`, `>=`, `<`, `<=`, `^`
 ## Example
 
 See [examples/hello-skill/skill.json](../examples/hello-skill/skill.json).
+
+
+## Quality guidance
+
+The entry document should be executable as an operational procedure, even though the Registry itself does not execute it. Include clear purpose, activation conditions, required inputs, numbered steps, expected outputs, safety/permission boundaries, error handling, examples and explicit scope limits. The quality linter checks for these sections and returns improvement guidance; it is advisory and separate from security evaluation.
