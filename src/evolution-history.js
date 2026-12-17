@@ -13,7 +13,7 @@ function validateApproval(outcome, humanApproved, approvalRef) {
   }
   if (humanApproved) {
     if (typeof approvalRef !== "string" || !approvalRef.trim() ||
-        approvalRef.trim().length > 200 || /[\\u0000-\\u001f\\u007f]/.test(approvalRef)) {
+        approvalRef.trim().length > 200 || /[\u0000-\u001f\u007f]/.test(approvalRef)) {
       throw new TypeError("Human approval requires a valid non-empty approvalRef");
     }
     return approvalRef.trim();
