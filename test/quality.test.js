@@ -42,3 +42,22 @@ test("quality linter gives actionable improvements for vague Skills", () => {
 test("quality linter rejects invalid inputs", () => {
   assert.throws(() => evaluateSkillQuality({ manifest, entryContent: new Uint8Array() }), /UTF-8 entryContent/);
 });
+
+
+test("quality linter does not reward empty headings or an unstructured procedure", () => {
+  const entryContent = [
+    "# Weak skill",
+    "## Purpose",
+    "## When to use",
+    "## Inputs",
+    "## Steps",
+    "Just do the thing.",
+    "## Outputs",
+    "## Safety and constraints",
+    "## Error handling",
+    "## Examples"
+  ].join("\\n");
+  const report = evaluateSkillQuality({ manifest, entryContent });
+  assert.equal(report.verdict, "insufficient");
+  assert.equal(report.score, 0);
+});
