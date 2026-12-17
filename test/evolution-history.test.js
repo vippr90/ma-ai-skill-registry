@@ -52,7 +52,7 @@ test("rejects broken parent links, duplicate versions and mixed Skill IDs", () =
   const wrongParent = createEvolutionHistoryEntry({
     ...second(), parentVersion: "0.9.0", parentDigest: digest("c")
   });
-  assert.throws(() => appendEvolutionHistory(history, wrongParent), /link to the current/);
+  assert.throws(() => appendEvolutionHistory(history, wrongParent), /chain is broken/);
   assert.throws(() => appendEvolutionHistory(history, first()), /Duplicate/);
 });
 
