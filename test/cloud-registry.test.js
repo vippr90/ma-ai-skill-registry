@@ -60,7 +60,9 @@ test("cloud registry refuses tampering and critical static findings", async () =
   bucket.objects.set(objectKey, new TextEncoder().encode("const x = eval(input);"));
   assert.equal((await registry.verify(manifest.id)).valid, false);
   await assert.rejects(() => registry.enable(manifest.id, { trust: true, expectedDigest: installed.digest }), /Integrity/);
-  const blockedManifest = { ...manifest, id: "ma.test.blocked" };\n  const blocked = await registry.install({ manifest: blockedManifest, files: { "SKILL.md": "eval(input)" } });\n  await assert.rejects(() => registry.enable(blockedManifest.id, { trust: true, expectedDigest: blocked.digest }), /blocked/);
+  const blockedManifest = { ...manifest, id: "ma.test.blocked" };
+  const blocked = await registry.install({ manifest: blockedManifest, files: { "SKILL.md": "eval(input)" } });
+  await assert.rejects(() => registry.enable(blockedManifest.id, { trust: true, expectedDigest: blocked.digest }), /blocked/);
 });
 
 test("cloud registry rejects traversal and duplicate installs", async () => {
