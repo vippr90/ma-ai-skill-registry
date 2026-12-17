@@ -66,6 +66,6 @@ The advisory verdict is `better`, `worse` or `inconclusive`. A positive verdict 
 
 ## Skill evolution decision engine
 
-`evaluateSkillEvolution({ skillId, currentVersion, candidateVersion, benchmark, qualityBefore, qualityAfter, securityBefore, securityAfter, changeSummary })` turns supplied benchmark, quality and static-security reports into a conservative revision decision. It requires a strictly newer semantic version, rejects benchmark or quality regressions and security regressions, and holds inconclusive evidence. Task-level regressions become targeted revision notes, while the current version is retained as the rollback target.
+`evaluateSkillEvolution({ skillId, currentVersion, candidateVersion, benchmark, qualityBefore, qualityAfter, securityBefore, securityAfter, changeSummary })` turns supplied benchmark, quality and static-security reports into a conservative revision decision. It requires a strictly newer semantic version, rejects benchmark or quality regressions and static-security regressions (including rising finding scores), and holds inconclusive evidence. Task-level regressions become targeted revision notes, while the current version is retained as the rollback target.
 
 The only positive outcome is `eligible-for-review`; it is not approval or promotion. The engine does not edit Skill files, execute Skills, collect telemetry, perform rollback, publish, install, grant trust, or activate. Rollback remains a separately authorized registry operation. Quality and static security remain advisory rather than safety certifications.
