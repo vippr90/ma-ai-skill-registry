@@ -49,3 +49,10 @@ The same manifest, static evaluator and trust lifecycle can run in a Cloudflare 
 - Skills remain disabled after installation. Enabling requires explicit trust, matching SHA-256 integrity, and a static-evaluation review. This does not execute Skills or certify them as safe.
 
 The object-storage adapter expects a bucket binding supplied by the host Worker. It does not create or configure an R2 bucket. R2 availability, account eligibility, and billing must be verified before binding a production bucket. Object storage does not provide a cross-object transaction; concurrent installs of the same Skill ID must be serialized by the caller until a transactional catalogue store is added.
+
+
+## Skill quality lint (advisory)
+
+`evaluateSkillQuality({ manifest, entryContent })` checks whether instructions are operationally complete: purpose, activation conditions, inputs, steps, outputs, safety boundaries, error handling, examples and scope limits. It returns a 0–100 score, a verdict (`strong`, `needs-improvement`, or `insufficient`), per-check results and concrete recommendations.
+
+Cloud installs include an advisory quality snapshot. `loadEnabled()` recalculates quality from the integrity-verified entry file and returns the fresh report to the host. Quality does not grant trust or capabilities, does not override static security findings, and is not a safety certification. Low-quality Skills remain visible for human improvement rather than being silently discarded.
