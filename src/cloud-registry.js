@@ -1,5 +1,6 @@
 import { validateManifest } from "./manifest.js";
 import { evaluateSkillFiles } from "./evaluator-core.js";
+import { evaluateSkillQuality } from "./quality.js";
 
 const ID_RE = /^[a-z0-9]+(?:[.-][a-z0-9]+)*$/;
 const MAX_FILES = 500, MAX_FILE_BYTES = 1024 * 1024, MAX_TOTAL_BYTES = 5 * 1024 * 1024;
@@ -70,18 +71,25 @@ export class CloudSkillRegistry {
     normalized.push({ path: "skill.json", content: jsonBytes(manifest) });
     if (new Set(normalized.map(f => f.path)).size !== normalized.length) throw new Error("Duplicate Skill file paths are not allowed");
     if (normalized.reduce((sum,f) => sum + f.content.length, 0) > MAX_TOTAL_BYTES) throw new Error("Skill total size limit exceeded");
-    if (!normalized.some(f => f.path === manifest.entry)) throw new Error("Manifest entry file is missing");
-    const evaluation = await evaluateSkillFiles(normalized), digest = await digestFiles(normalized);
+    const entryFile = normalized.find(f => f.path === manifest.entry);
+    if (!entryFile) throw new Error("Manifest entry file is missing");
+    let entryContent;
+    try { entryContent = new TextDecoder("utf-8", { fatal: true }).decode(entryFile.content); }
+    catch { throw new Error("Skill entry must be valid UTF-8 text"); }
+    const evaluation = await evaluateSkillFiles(normalized);
+    const quality = evaluateSkillQuality({ manifest, entryContent });
+    const digest = await digestFiles(normalized);
     const prefix = this.#packagePrefix(manifest.id, digest);
     try {
       for (const file of normalized) await this.storage.put(prefix + file.path, file.content, { digest });
       const descriptor = {
         schemaVersion: 1, id: manifest.id, version: manifest.version, manifest, digest,
         enabled: false, trustedAt: null, installedAt: new Date().toISOString(),
-        evaluation: { verdict: evaluation.verdict, score: evaluation.score }
+        evaluation: { verdict: evaluation.verdict, score: evaluation.score },
+        quality: { verdict: quality.verdict, score: quality.score }
       };
       await this.storage.put(this.#descriptorKey(manifest.id), jsonBytes(descriptor));
-      return { id: manifest.id, version: manifest.version, digest, enabled: false, evaluation };
+      return { id: manifest.id, version: manifest.version, digest, enabled: false, evaluation, quality };
     } catch (error) {
       await this.storage.deletePrefix(prefix).catch(() => {});
       throw error;
@@ -134,9 +142,10 @@ export class CloudSkillRegistry {
     let content;
     try { content = new TextDecoder("utf-8", { fatal: true }).decode(entry.content); }
     catch { throw new Error("Skill entry must be valid UTF-8 text: " + id); }
+    const quality = evaluateSkillQuality({ manifest: packageManifest, entryContent: content });
     return Object.freeze({
       id, version: item.version, digest: integrity.actual,
-      evaluation: evaluation.verdict, content,
+      evaluation: evaluation.verdict, quality, content,
       enabled: true, trusted: true,
       capabilities: Object.freeze([...packageManifest.capabilities]),
       permissions: Object.freeze([...packageManifest.permissions])
