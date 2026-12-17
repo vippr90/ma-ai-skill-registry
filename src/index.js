@@ -4,3 +4,4 @@ export { evaluateSkillDirectory } from "./evaluator.js";
 export { evaluateSkillFiles } from "./evaluator-core.js";
 export { R2SkillStorage } from "./r2-storage.js";
 export { CloudSkillRegistry } from "./cloud-registry.js";
+export { evaluateSkillQuality } from "./quality.js";
