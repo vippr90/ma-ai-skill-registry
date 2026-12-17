@@ -121,7 +121,14 @@ export class CloudSkillRegistry {
     const evaluation = await this.evaluate(id);
     if (evaluation.verdict === "blocked") throw new Error("Skill is blocked by static evaluation: " + id);
     const files = await this.#packageFiles(id, item.digest);
-    const entry = files.find(file => file.path === item.manifest.entry);
+    const manifestFile = files.find(file => file.path === "skill.json");
+    if (!manifestFile) throw new Error("Skill package manifest is missing: " + id);
+    const packageManifest = decode(manifestFile.content);
+    const manifestCheck = validateManifest(packageManifest, { runtimeVersion: this.runtimeVersion });
+    if (!manifestCheck.valid || packageManifest.id !== item.id || packageManifest.version !== item.version) {
+      throw new Error("Skill package manifest does not match its trusted catalogue record: " + id);
+    }
+    const entry = files.find(file => file.path === packageManifest.entry);
     if (!entry) throw new Error("Skill entry file is missing: " + id);
     if (entry.content.byteLength > maxEntryBytes) throw new Error("Skill entry exceeds runtime context limit: " + id);
     let content;
