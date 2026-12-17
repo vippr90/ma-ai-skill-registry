@@ -83,8 +83,8 @@ export function createEvolutionHistoryEntry({
 export function appendEvolutionHistory(history, entry) {
   validateEvolutionHistory(history);
   if (!entry || entry.schemaVersion !== 1) throw new TypeError("A schema v1 history entry is required");
-  const snapshot = history.map(item => Object.freeze({ ...item }));
-  snapshot.push(Object.freeze({ ...entry }));
+  const snapshot = history.map(item => createEvolutionHistoryEntry(item));
+  snapshot.push(createEvolutionHistoryEntry(entry));
   validateEvolutionHistory(snapshot);
   return Object.freeze(snapshot);
 }
