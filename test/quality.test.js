@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import { evaluateSkillQuality } from "../src/quality.js";
 
 const manifest = {
@@ -60,4 +61,13 @@ test("quality linter does not reward empty headings or an unstructured procedure
   const report = evaluateSkillQuality({ manifest, entryContent });
   assert.equal(report.verdict, "insufficient");
   assert.equal(report.score, 0);
+});
+
+
+test("published hello example meets the Skill quality standard", async () => {
+  const manifest = JSON.parse(await readFile(new URL("../examples/hello-skill/skill.json", import.meta.url), "utf8"));
+  const entryContent = await readFile(new URL("../examples/hello-skill/SKILL.md", import.meta.url), "utf8");
+  const report = evaluateSkillQuality({ manifest, entryContent });
+  assert.equal(report.score, 100);
+  assert.equal(report.verdict, "strong");
 });
