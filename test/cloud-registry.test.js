@@ -129,7 +129,7 @@ test("cloud registry stores advisory Skill quality and recalculates it at runtim
     "## Safety and constraints", "Never access unrelated data.",
     "## Error handling", "Stop safely when inputs are missing.",
     "## Examples", "Example input and expected output."
-  ].join("\\n");
+  ].join("\n");
   const installed = await registry.install({ manifest: qualityManifest, files: { "SKILL.md": instructions } });
   assert.equal(installed.quality.verdict, "strong");
   assert.equal(installed.quality.score, 100);
