@@ -53,7 +53,7 @@ test("rejects broken parent links, duplicate versions and mixed Skill IDs", () =
     ...second(), parentVersion: "0.9.0", parentDigest: digest("c")
   });
   assert.throws(() => appendEvolutionHistory(history, wrongParent), /chain is broken/);
-  assert.throws(() => appendEvolutionHistory(history, first()), /Duplicate/);
+  assert.throws(() => appendEvolutionHistory(history, first()), /duplicate/i);
 });
 
 test("rejects mixed Skill IDs and malformed records at append time", () => {
