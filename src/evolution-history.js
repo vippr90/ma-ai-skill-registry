@@ -63,19 +63,9 @@ export function createEvolutionHistoryEntry({
 export function appendEvolutionHistory(history, entry) {
   validateEvolutionHistory(history);
   if (!entry || entry.schemaVersion !== 1) throw new TypeError("A schema v1 history entry is required");
-  if (history.some(item => item.version === entry.version || item.digest === entry.digest)) {
-    throw new Error("Duplicate version or package digest in evolution history");
-  }
-  const current = history.at(-1) ?? null;
-  if (current) {
-    if (entry.skillId !== current.skillId) throw new Error("History cannot mix Skill IDs");
-    if (entry.parentVersion !== current.version || entry.parentDigest !== current.digest) {
-      throw new Error("New history entry must link to the current history tip");
-    }
-  } else if (entry.parentVersion !== null || entry.parentDigest !== null) {
-    throw new Error("The first history entry cannot have a parent");
-  }
-  return Object.freeze([...history, entry]);
+  const next = [...history, entry];
+  validateEvolutionHistory(next);
+  return Object.freeze(next);
 }
 
 /** Validate the append-only parent chain and reject duplicate or malformed records. */
