@@ -64,8 +64,12 @@ export function evaluateSkillEvolution({
       ]
     }));
 
+  const securityScoreBefore = requireScore(securityBefore, "securityBefore");
+  const securityScoreAfter = requireScore(securityAfter, "securityAfter");
   const qualityRegression = afterQuality < beforeQuality;
-  const securityRegression = SECURITY_RANK[securityAfter.verdict] > SECURITY_RANK[securityBefore.verdict];
+  const securityRegression =
+    SECURITY_RANK[securityAfter.verdict] > SECURITY_RANK[securityBefore.verdict] ||
+    securityScoreAfter > securityScoreBefore;
   const securityBlocked = securityAfter.verdict === "blocked";
   let decision = "hold";
   if (benchmark.verdict === "worse" || qualityRegression || securityRegression || securityBlocked) {
@@ -94,7 +98,9 @@ export function evaluateSkillEvolution({
       qualityBefore: beforeQuality,
       qualityAfter: afterQuality,
       securityBefore: securityBefore.verdict,
-      securityAfter: securityAfter.verdict
+      securityAfter: securityAfter.verdict,
+      securityScoreBefore,
+      securityScoreAfter
     }),
     revisionTargets: Object.freeze(revisionTargets.map(item => Object.freeze({
       taskId: item.taskId,
