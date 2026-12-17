@@ -5,6 +5,32 @@ const DIGEST_RE = /^[a-f0-9]{64}$/;
 const SECURITY_VERDICTS = new Set(["no-known-indicators", "review-required", "blocked"]);
 const OUTCOMES = new Set(["baseline", "eligible-for-review", "approved", "rejected", "held"]);
 
+function validateApproval(outcome, humanApproved, approvalRef) {
+  if (!OUTCOMES.has(outcome)) throw new TypeError("Unknown evolution outcome");
+  if (typeof humanApproved !== "boolean") throw new TypeError("humanApproved must be boolean");
+  if (humanApproved !== (outcome === "approved")) {
+    throw new TypeError("approved outcome and humanApproved evidence must agree");
+  }
+  if (humanApproved) {
+    if (typeof approvalRef !== "string" || !approvalRef.trim() ||
+        approvalRef.trim().length > 200 || /[\\u0000-\\u001f\\u007f]/.test(approvalRef)) {
+      throw new TypeError("Human approval requires a valid non-empty approvalRef");
+    }
+    return approvalRef.trim();
+  }
+  if (approvalRef !== null) throw new TypeError("approvalRef requires explicit human approval");
+  return null;
+}
+
+function normalizeTimestamp(value) {
+  if (typeof value !== "string" || !Number.isFinite(Date.parse(value))) {
+    throw new TypeError("createdAt must be a valid ISO timestamp");
+  }
+  const normalized = new Date(value).toISOString();
+  if (normalized !== value) throw new TypeError("createdAt must use canonical ISO-8601 UTC format");
+  return normalized;
+}
+
 /**
  * Build an immutable, append-only version-history entry.
  * Approval is explicit metadata; this function never publishes or activates.
@@ -31,18 +57,12 @@ export function createEvolutionHistoryEntry({
     if (compareVersions(version, parentVersion) <= 0) throw new RangeError("version must be newer than its parent");
     if (!DIGEST_RE.test(parentDigest)) throw new TypeError("parentDigest must be a SHA-256 hex value");
   }
-  if (!OUTCOMES.has(outcome)) throw new TypeError("Unknown evolution outcome");
-  if (typeof humanApproved !== "boolean") throw new TypeError("humanApproved must be boolean");
-  if (humanApproved && (outcome !== "approved" || typeof approvalRef !== "string" || !approvalRef.trim())) {
-    throw new TypeError("Human approval requires outcome approved and a non-empty approvalRef");
-  }
-  if (!humanApproved && approvalRef !== null) throw new TypeError("approvalRef requires explicit human approval");
+  const normalizedApprovalRef = validateApproval(outcome, humanApproved, approvalRef);
   if (typeof qualityScore !== "number" || !Number.isFinite(qualityScore) || qualityScore < 0 || qualityScore > 100) {
     throw new TypeError("qualityScore must be between 0 and 100");
   }
   if (!SECURITY_VERDICTS.has(securityVerdict)) throw new TypeError("Unknown static-security verdict");
-  const timestamp = createdAt ?? new Date().toISOString();
-  if (typeof timestamp !== "string" || !Number.isFinite(Date.parse(timestamp))) throw new TypeError("createdAt must be a valid timestamp");
+  const timestamp = normalizeTimestamp(createdAt ?? new Date().toISOString());
   return Object.freeze({
     schemaVersion: 1,
     skillId,
@@ -52,20 +72,21 @@ export function createEvolutionHistoryEntry({
     parentDigest,
     outcome,
     humanApproved,
-    approvalRef: humanApproved ? approvalRef.trim() : null,
+    approvalRef: normalizedApprovalRef,
     qualityScore,
     securityVerdict,
-    createdAt: new Date(timestamp).toISOString()
+    createdAt: timestamp
   });
 }
 
-/** Return a new history array; the supplied history and entries are never mutated. */
+/** Return a new immutable history snapshot; neither input records nor history are mutated. */
 export function appendEvolutionHistory(history, entry) {
   validateEvolutionHistory(history);
   if (!entry || entry.schemaVersion !== 1) throw new TypeError("A schema v1 history entry is required");
-  const next = [...history, entry];
-  validateEvolutionHistory(next);
-  return Object.freeze(next);
+  const snapshot = history.map(item => Object.freeze({ ...item }));
+  snapshot.push(Object.freeze({ ...entry }));
+  validateEvolutionHistory(snapshot);
+  return Object.freeze(snapshot);
 }
 
 /** Validate the append-only parent chain and reject duplicate or malformed records. */
@@ -80,6 +101,9 @@ export function validateEvolutionHistory(history) {
     }
     compareVersions(entry.version, entry.version);
     if (versions.has(entry.version) || digests.has(entry.digest)) throw new Error("Evolution history contains duplicate versions or digests");
+    if ((entry.parentVersion === null) !== (entry.parentDigest === null)) {
+      throw new TypeError("History parent version and digest must be supplied together");
+    }
     if (previous) {
       if (entry.skillId !== previous.skillId ||
           entry.parentVersion !== previous.version ||
@@ -87,19 +111,19 @@ export function validateEvolutionHistory(history) {
           compareVersions(entry.version, previous.version) <= 0) {
         throw new Error("Evolution history chain is broken");
       }
+      if (normalizeTimestamp(entry.createdAt) < previous.createdAt) {
+        throw new Error("Evolution history timestamps must be chronological");
+      }
     } else if (entry.parentVersion !== null || entry.parentDigest !== null) {
       throw new Error("First history entry must not have a parent");
     }
-    if (!OUTCOMES.has(entry.outcome) ||
-        typeof entry.humanApproved !== "boolean" ||
-        (entry.humanApproved && (entry.outcome !== "approved" || typeof entry.approvalRef !== "string" || !entry.approvalRef.trim())) ||
-        (!entry.humanApproved && entry.approvalRef !== null) ||
-        typeof entry.qualityScore !== "number" || !Number.isFinite(entry.qualityScore) ||
+    validateApproval(entry.outcome, entry.humanApproved, entry.approvalRef);
+    if (typeof entry.qualityScore !== "number" || !Number.isFinite(entry.qualityScore) ||
         entry.qualityScore < 0 || entry.qualityScore > 100 ||
-        !SECURITY_VERDICTS.has(entry.securityVerdict) ||
-        !Number.isFinite(Date.parse(entry.createdAt))) {
-      throw new TypeError("Evolution history entry has invalid review or quality metadata");
+        !SECURITY_VERDICTS.has(entry.securityVerdict)) {
+      throw new TypeError("Evolution history entry has invalid quality or security metadata");
     }
+    normalizeTimestamp(entry.createdAt);
     versions.add(entry.version);
     digests.add(entry.digest);
     previous = entry;
