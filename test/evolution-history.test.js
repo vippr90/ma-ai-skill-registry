@@ -71,13 +71,18 @@ test("requires current state to match the history tip", () => {
 });
 
 test("requires an approved and integrity-verified rollback target", () => {
-  const pending = createEvolutionHistoryEntry({
-    skillId: "ma.research-fusion", version: "1.1.0", digest: digest("b"),
-    parentVersion: "1.0.0", parentDigest: digest("a"),
+  const pendingBase = createEvolutionHistoryEntry({
+    skillId: "ma.research-fusion", version: "1.0.0", digest: digest("a"),
     outcome: "eligible-for-review", qualityScore: 90,
     securityVerdict: "no-known-indicators"
   });
-  const history = [first(), pending];
+  const approvedCurrent = createEvolutionHistoryEntry({
+    skillId: "ma.research-fusion", version: "1.1.0", digest: digest("b"),
+    parentVersion: "1.0.0", parentDigest: digest("a"),
+    outcome: "approved", humanApproved: true, approvalRef: "review-002",
+    qualityScore: 92, securityVerdict: "no-known-indicators"
+  });
+  const history = [pendingBase, approvedCurrent];
   assert.throws(() => planSkillRollback({
     history, currentVersion: "1.1.0", currentDigest: digest("b"),
     targetVersion: "1.0.0", verifiedDigests: [digest("a")]
