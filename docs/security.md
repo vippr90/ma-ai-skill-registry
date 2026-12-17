@@ -20,3 +20,6 @@ A Skill package may be malformed, accidentally dangerous, or actively hostile. I
 - The package format does not yet support signed attestations or remote catalog trust roots.
 
 A host must independently authenticate the approver, review Skill content, enforce capabilities/permissions, and execute any future executable component in a separate sandbox.
+
+
+Quality is evaluated separately from manifest validity and security. A complete Skill should document its purpose, activation conditions, inputs, steps, outputs, safety constraints, error handling, examples and scope limits. See the advisory quality linter in the README.

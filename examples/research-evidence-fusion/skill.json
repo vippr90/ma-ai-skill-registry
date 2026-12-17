@@ -1,0 +1,27 @@
+{
+  "schemaVersion": 1,
+  "id": "ma.research-evidence-fusion",
+  "name": "MA Research & Evidence Fusion",
+  "version": "1.0.0",
+  "description": "Combines multi-source research discovery with independent claim verification and evidence-led synthesis.",
+  "author": "MA-AI",
+  "license": "MIT",
+  "entry": "SKILL.md",
+  "runtime": {
+    "name": "ma-ai",
+    "version": ">=0.1.0"
+  },
+  "capabilities": [
+    "research.read",
+    "sources.verify",
+    "web.search"
+  ],
+  "permissions": [],
+  "tags": [
+    "composite",
+    "research",
+    "fact-checking",
+    "evidence",
+    "synthesis"
+  ]
+}
