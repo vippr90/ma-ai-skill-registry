@@ -16,8 +16,8 @@ const good = {
   },
   qualityBefore: { score: 90 },
   qualityAfter: { score: 92 },
-  securityBefore: { verdict: "no-known-indicators" },
-  securityAfter: { verdict: "no-known-indicators" },
+  securityBefore: { verdict: "no-known-indicators", score: 0 },
+  securityAfter: { verdict: "no-known-indicators", score: 0 },
   changeSummary: "Clarified evidence reconciliation."
 };
 
@@ -49,15 +49,24 @@ test("rejects quality regression even when benchmark improves", () => {
 test("rejects a static-security regression or a blocked candidate", () => {
   const regression = evaluateSkillEvolution({
     ...good,
-    securityAfter: { verdict: "review-required" }
+    securityAfter: { verdict: "review-required", score: 3 }
   });
   assert.equal(regression.decision, "reject");
   const blocked = evaluateSkillEvolution({
     ...good,
-    securityBefore: { verdict: "review-required" },
-    securityAfter: { verdict: "blocked" }
+    securityBefore: { verdict: "review-required", score: 3 },
+    securityAfter: { verdict: "blocked", score: 10 }
   });
   assert.equal(blocked.decision, "reject");
+});
+
+test("rejects rising static finding scores even when the verdict label stays the same", () => {
+  const result = evaluateSkillEvolution({
+    ...good,
+    securityAfter: { verdict: "no-known-indicators", score: 1 }
+  });
+  assert.equal(result.decision, "reject");
+  assert.equal(result.gates.securityNonRegression, false);
 });
 
 test("holds inconclusive benchmark evidence", () => {
@@ -71,7 +80,7 @@ test("holds inconclusive benchmark evidence", () => {
 test("requires a strictly newer semantic version and complete evidence", () => {
   assert.throws(() => evaluateSkillEvolution({ ...good, candidateVersion: "1.0.0" }), /newer/);
   assert.throws(() => evaluateSkillEvolution({ ...good, benchmark: { verdict: "better" } }), /complete/);
-  assert.throws(() => evaluateSkillEvolution({ ...good, securityAfter: { verdict: "unknown" } }), /recognized/);
+  assert.throws(() => evaluateSkillEvolution({ ...good, securityAfter: { verdict: "unknown", score: 0 } }), /recognized/);
 });
 
 test("does not claim to execute, rollback, publish or activate a Skill", () => {
