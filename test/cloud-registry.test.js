@@ -71,3 +71,26 @@ test("cloud registry rejects traversal and duplicate installs", async () => {
   await registry.install({ manifest, files: { "SKILL.md": "ok" } });
   await assert.rejects(() => registry.install({ manifest, files: { "SKILL.md": "again" } }), /already installed/);
 });
+
+
+test("runtime can load only enabled, trusted, integrity-verified Skill instructions", async () => {
+  const bucket = new MemoryBucket();
+  const registry = new CloudSkillRegistry(new R2SkillStorage(bucket, { prefix: "runtime-test" }));
+  const installed = await registry.install({ manifest, files: { "SKILL.md": "# Trusted runtime instructions\\nUse concise bullet points.\\n" } });
+  await assert.rejects(() => registry.loadEnabled(manifest.id), /not explicitly trusted/);
+  await registry.enable(manifest.id, { trust: true, expectedDigest: installed.digest });
+  const loaded = await registry.loadEnabled(manifest.id);
+  assert.equal(loaded.id, manifest.id);
+  assert.equal(loaded.digest, installed.digest);
+  assert.match(loaded.content, /concise bullet points/);
+  assert.equal(loaded.evaluation, "no-known-indicators");
+  await registry.disable(manifest.id);
+  await assert.rejects(() => registry.loadEnabled(manifest.id), /not explicitly trusted/);
+});
+
+test("runtime refuses oversized Skill instruction entry", async () => {
+  const registry = new CloudSkillRegistry(new R2SkillStorage(new MemoryBucket(), { prefix: "runtime-size" }));
+  const installed = await registry.install({ manifest, files: { "SKILL.md": "x".repeat(9000) } });
+  await registry.enable(manifest.id, { trust: true, expectedDigest: installed.digest });
+  await assert.rejects(() => registry.loadEnabled(manifest.id), /runtime context limit/);
+});
