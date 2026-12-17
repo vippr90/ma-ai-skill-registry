@@ -8,3 +8,4 @@ export { evaluateSkillQuality } from "./quality.js";
 export { planSkillComposition } from "./composition.js";
 export { evaluateSkillBenchmark } from "./benchmark.js";
 export { evaluateSkillEvolution } from "./evolution.js";
+export { createEvolutionHistoryEntry, appendEvolutionHistory, validateEvolutionHistory, planSkillRollback } from "./evolution-history.js";
