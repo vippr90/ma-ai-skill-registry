@@ -8,10 +8,10 @@ export class R2SkillStorage {
       throw new TypeError("A Cloudflare R2 bucket binding is required");
     }
     this.bucket = bucket;
-    this.prefix = prefix.replace(/^\\/+|\\/+$/g, "");
+    this.prefix = String(prefix).split("/").filter(Boolean).join("/");
   }
   #key(key) {
-    const normalized = String(key).replace(/^\\/+/, "");
+    const normalized = String(key);
     if (!normalized || !SAFE_KEY.test(normalized) || normalized.split("/").some(p => p === "." || p === "..")) {
       throw new TypeError("Invalid object key");
     }
