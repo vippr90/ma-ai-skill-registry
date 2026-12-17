@@ -29,14 +29,29 @@ test("creates immutable approved history records with explicit reviewer evidence
   assert.equal(Object.isFrozen(entry), true);
 });
 
-test("requires explicit approval evidence and valid package digests", () => {
+test("requires approval outcome and human approval evidence to agree", () => {
   assert.throws(() => createEvolutionHistoryEntry({
-    ...first(), humanApproved: true, approvalRef: null
-  }), /approvalRef/);
+    skillId: "ma.demo", version: "1.0.0", digest: digest("a"),
+    outcome: "approved", humanApproved: false, qualityScore: 90,
+    securityVerdict: "no-known-indicators"
+  }), /must agree/);
+  assert.throws(() => createEvolutionHistoryEntry({
+    skillId: "ma.demo", version: "1.0.0", digest: digest("a"),
+    outcome: "eligible-for-review", humanApproved: true, approvalRef: "review-001",
+    qualityScore: 90, securityVerdict: "no-known-indicators"
+  }), /must agree/);
+});
+
+test("requires valid SHA-256 digests and canonical ISO timestamps", () => {
   assert.throws(() => createEvolutionHistoryEntry({
     skillId: "ma.demo", version: "1.0.0", digest: "bad",
     outcome: "baseline", qualityScore: 90, securityVerdict: "no-known-indicators"
   }), /SHA-256/);
+  assert.throws(() => createEvolutionHistoryEntry({
+    skillId: "ma.demo", version: "1.0.0", digest: digest("a"),
+    outcome: "baseline", qualityScore: 90, securityVerdict: "no-known-indicators",
+    createdAt: "2026-12-01"
+  }), /canonical ISO-8601/);
 });
 
 test("appends only a strictly linked newer version without mutating prior history", () => {
@@ -45,6 +60,16 @@ test("appends only a strictly linked newer version without mutating prior histor
   assert.equal(history.length, 1);
   assert.equal(next.length, 2);
   assert.equal(validateEvolutionHistory(next).currentVersion, "1.1.0");
+  assert.equal(Object.isFrozen(next), true);
+});
+
+test("snapshots caller-owned mutable entries so later mutation cannot rewrite history", () => {
+  const base = first();
+  const mutable = { ...second() };
+  const next = appendEvolutionHistory([base], mutable);
+  mutable.digest = digest("c");
+  assert.equal(next[1].digest, digest("b"));
+  assert.equal(Object.isFrozen(next[1]), true);
 });
 
 test("rejects broken parent links, duplicate versions and mixed Skill IDs", () => {
@@ -67,10 +92,12 @@ test("rejects mixed Skill IDs and malformed records at append time", () => {
   assert.throws(() => appendEvolutionHistory([first()], { schemaVersion: 1 }), /Malformed/);
 });
 
-test("detects tampered history chains", () => {
+test("detects tampered history chains and non-chronological timestamps", () => {
   const valid = [first(), second()];
   const broken = [valid[0], { ...valid[1], parentDigest: digest("c") }];
   assert.throws(() => validateEvolutionHistory(broken), /chain is broken/);
+  const outOfOrder = [valid[0], { ...valid[1], createdAt: "2026-11-30T00:00:00.000Z" }];
+  assert.throws(() => validateEvolutionHistory(outOfOrder), /chronological/);
 });
 
 test("requires current state to match the history tip", () => {
