@@ -1,5 +1,3 @@
-import path from "node:path";
-
 const ID_RE = /^[a-z0-9]+(?:[.-][a-z0-9]+)*$/;
 const VERSION_RE = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$/;
 
@@ -24,9 +22,9 @@ function validRange(range) {
   );
 }
 function safeEntry(entry) {
-  if (typeof entry !== "string" || !entry.trim() || path.isAbsolute(entry)) return false;
+  if (typeof entry !== "string" || !entry.trim()) return false;
   const normalized = entry.replaceAll("\\", "/");
-  return !normalized.split("/").some(part => part === ".." || part === "." || part === "") &&
+  return !normalized.startsWith("/") && !/^[A-Za-z]:/.test(normalized) && !normalized.split("/").some(part => part === ".." || part === "." || part === "") &&
     !normalized.includes("\0");
 }
 
