@@ -84,6 +84,8 @@ test("runtime can load only enabled, trusted, integrity-verified Skill instructi
   assert.equal(loaded.digest, installed.digest);
   assert.match(loaded.content, /concise bullet points/);
   assert.equal(loaded.evaluation, "no-known-indicators");
+  assert.deepEqual(loaded.capabilities, []);
+  assert.deepEqual(loaded.permissions, []);
   await registry.disable(manifest.id);
   await assert.rejects(() => registry.loadEnabled(manifest.id), /not explicitly trusted/);
 });
@@ -93,4 +95,21 @@ test("runtime refuses oversized Skill instruction entry", async () => {
   const installed = await registry.install({ manifest, files: { "SKILL.md": "x".repeat(9000) } });
   await registry.enable(manifest.id, { trust: true, expectedDigest: installed.digest });
   await assert.rejects(() => registry.loadEnabled(manifest.id), /runtime context limit/);
+});
+
+
+test("runtime loader exposes only manifest-declared capability labels after integrity checks", async () => {
+  const bucket = new MemoryBucket();
+  const registry = new CloudSkillRegistry(new R2SkillStorage(bucket, { prefix: "capability-manifest" }));
+  const capableManifest = { ...manifest, id: "ma.test.capability", capabilities: ["research.read"], permissions: ["network.public.read"] };
+  const installed = await registry.install({
+    manifest: capableManifest,
+    files: { "SKILL.md": "# Research guidance\\n" }
+  });
+  await registry.enable(capableManifest.id, { trust: true, expectedDigest: installed.digest });
+  const loaded = await registry.loadEnabled(capableManifest.id);
+  assert.deepEqual(loaded.capabilities, ["research.read"]);
+  assert.deepEqual(loaded.permissions, ["network.public.read"]);
+  assert.equal(loaded.enabled, true);
+  assert.equal(loaded.trusted, true);
 });
