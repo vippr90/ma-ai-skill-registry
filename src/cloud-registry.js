@@ -136,7 +136,10 @@ export class CloudSkillRegistry {
     catch { throw new Error("Skill entry must be valid UTF-8 text: " + id); }
     return Object.freeze({
       id, version: item.version, digest: integrity.actual,
-      evaluation: evaluation.verdict, content
+      evaluation: evaluation.verdict, content,
+      enabled: true, trusted: true,
+      capabilities: Object.freeze([...packageManifest.capabilities]),
+      permissions: Object.freeze([...packageManifest.permissions])
     });
   }
   async enable(id, { trust = false, expectedDigest, acceptFindings = false } = {}) {
