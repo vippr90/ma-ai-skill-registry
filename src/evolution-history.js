@@ -63,6 +63,9 @@ export function createEvolutionHistoryEntry({
 export function appendEvolutionHistory(history, entry) {
   validateEvolutionHistory(history);
   if (!entry || entry.schemaVersion !== 1) throw new TypeError("A schema v1 history entry is required");
+  if (history.some(item => item.version === entry.version || item.digest === entry.digest)) {
+    throw new Error("Duplicate version or package digest in evolution history");
+  }
   const current = history.at(-1) ?? null;
   if (current) {
     if (entry.skillId !== current.skillId) throw new Error("History cannot mix Skill IDs");
@@ -71,9 +74,6 @@ export function appendEvolutionHistory(history, entry) {
     }
   } else if (entry.parentVersion !== null || entry.parentDigest !== null) {
     throw new Error("The first history entry cannot have a parent");
-  }
-  if (history.some(item => item.version === entry.version || item.digest === entry.digest)) {
-    throw new Error("Duplicate version or package digest in evolution history");
   }
   return Object.freeze([...history, entry]);
 }
