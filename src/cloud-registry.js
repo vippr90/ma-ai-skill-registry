@@ -4,7 +4,7 @@ import { evaluateSkillFiles } from "./evaluator-core.js";
 const ID_RE = /^[a-z0-9]+(?:[.-][a-z0-9]+)*$/;
 const MAX_FILES = 500, MAX_FILE_BYTES = 1024 * 1024, MAX_TOTAL_BYTES = 5 * 1024 * 1024;
 function safePath(value) {
-  if (typeof value !== "string" || !value || value.startsWith("/") || value.includes("\\0")) return false;
+  if (typeof value !== "string" || !value || value.startsWith("/") || value.includes(String.fromCharCode(0))) return false;
   return value.replaceAll("\\", "/").split("/").every(part => part && part !== "." && part !== "..");
 }
 function asBytes(value) {
@@ -26,7 +26,7 @@ async function digestFiles(files) {
   const hash = await crypto.subtle.digest("SHA-256", joined);
   return [...new Uint8Array(hash)].map(v => v.toString(16).padStart(2, "0")).join("");
 }
-const jsonBytes = value => new TextEncoder().encode(JSON.stringify(value, null, 2) + "\\n");
+const jsonBytes = value => new TextEncoder().encode(JSON.stringify(value, null, 2) + String.fromCharCode(10));
 const decode = bytes => JSON.parse(new TextDecoder().decode(bytes));
 
 /** Object-storage registry. Objects are immutable and digest-addressed; descriptor is the commit marker. */
