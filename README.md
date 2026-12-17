@@ -56,3 +56,10 @@ The object-storage adapter expects a bucket binding supplied by the host Worker.
 `evaluateSkillQuality({ manifest, entryContent })` checks whether instructions are operationally complete: purpose, activation conditions, inputs, steps, outputs, safety boundaries, error handling, examples and scope limits. It returns a 0–100 score, a verdict (`strong`, `needs-improvement`, or `insufficient`), per-check results and concrete recommendations.
 
 Cloud installs include an advisory quality snapshot. `loadEnabled()` recalculates quality from the integrity-verified entry file and returns the fresh report to the host. Quality does not grant trust or capabilities, does not override static security findings, and is not a safety certification. Low-quality Skills remain visible for human improvement rather than being silently discarded.
+
+
+## Skill benchmark comparison
+
+`evaluateSkillBenchmark({ sourceSkillIds, compositeSkillId, tasks, thresholds })` compares externally measured runs of source Skills and a composition on identical task IDs. Each task must include exactly one run per Skill with accuracy (0–100), duration in milliseconds, consistently measured resource units, and error count. The baseline selects the strongest source Skill per task (accuracy first, then errors, latency and resource use), so a composition must beat a demanding reference rather than a weak average.
+
+The advisory verdict is `better`, `worse` or `inconclusive`. A positive verdict requires accuracy not to regress beyond tolerance, no increase in errors, and either a meaningful accuracy gain or a configured efficiency gain. The evaluator consumes supplied measurements only: it does not execute Skills, collect telemetry, certify safety, publish, or activate anything. Use representative tasks and repeat measurements before making a release decision.
