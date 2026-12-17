@@ -18,8 +18,28 @@ export function evaluateSkillQuality({ manifest, entryContent } = {}) {
   if (!manifest || typeof manifest !== "object" || typeof entryContent !== "string") {
     throw new TypeError("manifest and UTF-8 entryContent are required");
   }
+  const lines = entryContent.split(/\r?\n/);
+  const sectionText = pattern => {
+    const index = lines.findIndex(line => pattern.test(line));
+    if (index < 0) return "";
+    const body = [];
+    for (let i = index + 1; i < lines.length; i++) {
+      if (/^\s*#{1,4}\s+/.test(lines[i])) break;
+      body.push(lines[i]);
+    }
+    return body.join("\n").replace(/[*_>#-]/g, " ").replace(/\s+/g, " ").trim();
+  };
   const checks = CHECKS.map(check => {
-    const passed = check.pattern.test(entryContent);
+    let passed;
+    if (check.id === "scope") {
+      passed = check.pattern.test(entryContent);
+    } else {
+      const body = sectionText(check.pattern);
+      passed = body.length >= 20;
+      if (passed && check.id === "procedure") {
+        passed = /(?:^|\n)\s*(?:\d+[.)]|[-*])\s+\S/m.test(body);
+      }
+    }
     return { id: check.id, label: check.label, weight: check.weight, passed };
   });
   const score = checks.reduce((total, check) => total + (check.passed ? check.weight : 0), 0);
@@ -40,7 +60,7 @@ export function evaluateSkillQuality({ manifest, entryContent } = {}) {
   });
   return Object.freeze({
     schemaVersion: 1,
-    engine: "ma-skill-quality-linter/0.1",
+    engine: "ma-skill-quality-linter/0.2",
     score,
     verdict: score >= 80 ? "strong" : score >= 55 ? "needs-improvement" : "insufficient",
     checks: Object.freeze(checks.map(Object.freeze)),
