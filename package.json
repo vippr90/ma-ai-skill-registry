@@ -10,8 +10,7 @@
     ".": "./src/index.js"
   },
   "scripts": {
-    "test": "node --test",
-    "test:coverage": "node --test"
+    "test": "node --test"
   },
   "license": "MIT"
 }
