@@ -56,6 +56,17 @@ test("rejects broken parent links, duplicate versions and mixed Skill IDs", () =
   assert.throws(() => appendEvolutionHistory(history, first()), /Duplicate/);
 });
 
+test("rejects mixed Skill IDs and malformed records at append time", () => {
+  const mixed = createEvolutionHistoryEntry({
+    skillId: "ma.other-skill", version: "1.1.0", digest: digest("b"),
+    parentVersion: "1.0.0", parentDigest: digest("a"),
+    outcome: "eligible-for-review", qualityScore: 90,
+    securityVerdict: "no-known-indicators"
+  });
+  assert.throws(() => appendEvolutionHistory([first()], mixed), /chain is broken/);
+  assert.throws(() => appendEvolutionHistory([first()], { schemaVersion: 1 }), /Malformed/);
+});
+
 test("detects tampered history chains", () => {
   const valid = [first(), second()];
   const broken = [valid[0], { ...valid[1], parentDigest: digest("c") }];
