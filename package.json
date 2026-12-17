@@ -7,7 +7,9 @@
     "node": ">=20"
   },
   "exports": {
-    ".": "./src/index.js"
+    ".": "./src/index.js",
+    "./cloud": "./src/cloud-registry.js",
+    "./r2-storage": "./src/r2-storage.js"
   },
   "scripts": {
     "test": "node --test"
