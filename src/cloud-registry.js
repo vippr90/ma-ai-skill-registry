@@ -110,6 +110,28 @@ export class CloudSkillRegistry {
     if (!item) throw new Error("Skill not installed: " + id);
     return evaluateSkillFiles(await this.#packageFiles(id, item.digest));
   }
+  async loadEnabled(id, { maxEntryBytes = 8192 } = {}) {
+    const item = await this.get(id);
+    if (!item) throw new Error("Skill not installed: " + id);
+    if (item.enabled !== true || typeof item.trustedAt !== "string" || !item.trustedAt) {
+      throw new Error("Skill is not explicitly trusted and enabled: " + id);
+    }
+    const integrity = await this.verify(id);
+    if (!integrity.valid) throw new Error("Skill integrity verification failed: " + id);
+    const evaluation = await this.evaluate(id);
+    if (evaluation.verdict === "blocked") throw new Error("Skill is blocked by static evaluation: " + id);
+    const files = await this.#packageFiles(id, item.digest);
+    const entry = files.find(file => file.path === item.manifest.entry);
+    if (!entry) throw new Error("Skill entry file is missing: " + id);
+    if (entry.content.byteLength > maxEntryBytes) throw new Error("Skill entry exceeds runtime context limit: " + id);
+    let content;
+    try { content = new TextDecoder("utf-8", { fatal: true }).decode(entry.content); }
+    catch { throw new Error("Skill entry must be valid UTF-8 text: " + id); }
+    return Object.freeze({
+      id, version: item.version, digest: integrity.actual,
+      evaluation: evaluation.verdict, content
+    });
+  }
   async enable(id, { trust = false, expectedDigest, acceptFindings = false } = {}) {
     if (trust !== true) throw new Error("Explicit trust confirmation is required");
     if (typeof expectedDigest !== "string" || !/^[a-f0-9]{64}$/.test(expectedDigest)) throw new Error("A reviewed SHA-256 expectedDigest is required");
