@@ -3,7 +3,7 @@ on:
   push:
     branches: [main, ma-cloud-object-storage]
   pull_request:
-    branches: [main]
+    branches: [main, ma-cloud-object-storage]
 jobs:
   test:
     runs-on: ubuntu-latest
