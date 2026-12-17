@@ -113,3 +113,28 @@ test("runtime loader exposes only manifest-declared capability labels after inte
   assert.equal(loaded.enabled, true);
   assert.equal(loaded.trusted, true);
 });
+
+
+test("cloud registry stores advisory Skill quality and recalculates it at runtime", async () => {
+  const bucket = new MemoryBucket();
+  const registry = new CloudSkillRegistry(new R2SkillStorage(bucket, { prefix: "quality-test" }));
+  const qualityManifest = { ...manifest, id: "ma.test.quality" };
+  const instructions = [
+    "# Quality example",
+    "## Purpose", "Solve a clearly defined task.",
+    "## When to use", "Use for the stated task only.",
+    "## Inputs", "Accept the required source text.",
+    "## Steps", "1. Validate. 2. Process. 3. Verify.",
+    "## Outputs", "Return a concise report.",
+    "## Safety and constraints", "Never access unrelated data.",
+    "## Error handling", "Stop safely when inputs are missing.",
+    "## Examples", "Example input and expected output."
+  ].join("\\n");
+  const installed = await registry.install({ manifest: qualityManifest, files: { "SKILL.md": instructions } });
+  assert.equal(installed.quality.verdict, "strong");
+  assert.equal(installed.quality.score, 100);
+  await registry.enable(qualityManifest.id, { trust: true, expectedDigest: installed.digest });
+  const loaded = await registry.loadEnabled(qualityManifest.id);
+  assert.equal(loaded.quality.score, 100);
+  assert.equal(loaded.quality.verdict, "strong");
+});
