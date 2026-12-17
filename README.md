@@ -38,3 +38,14 @@ The evaluator is static and heuristic. It does not resolve aliases, follow runti
 - `registry.disable(id)` / `registry.remove(id)` — lifecycle management.
 
 See [Manifest v1](docs/manifest-v1.md), [Security model](docs/security.md), and [Static evaluation](docs/static-evaluation.md).
+
+
+## Cloud object-storage registry
+
+The same manifest, static evaluator and trust lifecycle can run in a Cloudflare Worker:
+- `R2SkillStorage(bucket)` adapts an existing R2 bucket binding; it creates no bucket and provisions no paid resource.
+- `CloudSkillRegistry(storage)` stores immutable package objects under digest-addressed keys and writes the catalogue descriptor last.
+- `install({ manifest, files })`, `list()`, `get(id)`, `verify(id)`, `evaluate(id)`, `enable(id, options)`, `disable(id)`, and `remove(id)` are available without Node filesystem APIs.
+- Skills remain disabled after installation. Enabling requires explicit trust, matching SHA-256 integrity, and a static-evaluation review. This does not execute Skills or certify them as safe.
+
+The object-storage adapter expects a bucket binding supplied by the host Worker. It does not create or configure an R2 bucket. R2 availability, account eligibility, and billing must be verified before binding a production bucket. Object storage does not provide a cross-object transaction; concurrent installs of the same Skill ID must be serialized by the caller until a transactional catalogue store is added.
