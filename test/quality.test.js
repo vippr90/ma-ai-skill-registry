@@ -1,0 +1,44 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { evaluateSkillQuality } from "../src/quality.js";
+
+const manifest = {
+  id: "ma.demo", description: "A clear demonstration skill"
+};
+
+test("quality linter rewards operationally complete Skill instructions", () => {
+  const entryContent = [
+    "# Demo",
+    "## Purpose",
+    "Explain the goal and problem this Skill solves.",
+    "## When to use",
+    "Use only for the defined demonstration task.",
+    "## Inputs",
+    "Required source text and optional context.",
+    "## Steps",
+    "1. Validate input. 2. Process. 3. Check the result.",
+    "## Outputs",
+    "Return a structured report.",
+    "## Safety and constraints",
+    "Never access unrelated data; only use approved capabilities.",
+    "## Error handling",
+    "If input is missing, stop and explain the gap.",
+    "## Examples",
+    "Example input and expected output."
+  ].join("\n");
+  const report = evaluateSkillQuality({ manifest, entryContent });
+  assert.equal(report.score, 100);
+  assert.equal(report.verdict, "strong");
+  assert.deepEqual(report.recommendations, []);
+});
+
+test("quality linter gives actionable improvements for vague Skills", () => {
+  const report = evaluateSkillQuality({ manifest, entryContent: "# Hello\nDo the task." });
+  assert.equal(report.verdict, "insufficient");
+  assert.ok(report.recommendations.length >= 7);
+  assert.ok(report.checks.some(check => check.id === "constraints" && !check.passed));
+});
+
+test("quality linter rejects invalid inputs", () => {
+  assert.throws(() => evaluateSkillQuality({ manifest, entryContent: new Uint8Array() }), /UTF-8 entryContent/);
+});
