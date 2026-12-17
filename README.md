@@ -69,3 +69,12 @@ The advisory verdict is `better`, `worse` or `inconclusive`. A positive verdict 
 `evaluateSkillEvolution({ skillId, currentVersion, candidateVersion, benchmark, qualityBefore, qualityAfter, securityBefore, securityAfter, changeSummary })` turns supplied benchmark, quality and static-security reports into a conservative revision decision. It requires a strictly newer semantic version, rejects benchmark or quality regressions and static-security regressions (including rising finding scores), and holds inconclusive evidence. Task-level regressions become targeted revision notes, while the current version is retained as the rollback target.
 
 The only positive outcome is `eligible-for-review`; it is not approval or promotion. The engine does not edit Skill files, execute Skills, collect telemetry, perform rollback, publish, install, grant trust, or activate. Rollback remains a separately authorized registry operation. Quality and static security remain advisory rather than safety certifications.
+
+## Skill evolution history and guarded rollback
+
+- `createEvolutionHistoryEntry(input)` creates an immutable version record containing the package SHA-256 digest, parent version/digest, benchmark outcome, quality score, static-security verdict and explicit human-approval evidence.
+- `appendEvolutionHistory(history, entry)` returns a new append-only history and rejects duplicate versions/digests, mixed Skill IDs and broken parent links.
+- `validateEvolutionHistory(history)` checks the complete version chain.
+- `planSkillRollback({ history, currentVersion, currentDigest, targetVersion, verifiedDigests, confirm })` creates a guarded rollback plan only when the target is older, explicitly human-approved and integrity-verified. It binds the plan to the expected current digest to detect concurrent changes.
+- A plan is not an applied rollback: this module does not write registry descriptors, modify object storage, or enable/trust a Skill. The caller must re-check the current digest and re-verify the target immediately before any separately authorized apply. Restoring a version does not automatically reactivate it.
+- The history helpers are storage-agnostic and currently operate on supplied records; durable history persistence and atomic descriptor switching require a transactional storage backend and are not enabled by this change.
