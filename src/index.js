@@ -7,3 +7,4 @@ export { CloudSkillRegistry } from "./cloud-registry.js";
 export { evaluateSkillQuality } from "./quality.js";
 export { planSkillComposition } from "./composition.js";
 export { evaluateSkillBenchmark } from "./benchmark.js";
+export { evaluateSkillEvolution } from "./evolution.js";
