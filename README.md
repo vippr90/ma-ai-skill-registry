@@ -38,3 +38,8 @@ The evaluator is static and heuristic. It does not resolve aliases, follow runti
 - `registry.disable(id)` / `registry.remove(id)` — lifecycle management.
 
 See [Manifest v1](docs/manifest-v1.md), [Security model](docs/security.md), and [Static evaluation](docs/static-evaluation.md).
+
+
+## Deep security scanning
+
+When a `skills/` directory is added or changed, GitHub Actions runs a separate static-only scan with NVIDIA SkillSpector. The workflow pins the scanner source to a reviewed commit, uses Python 3.13, disables LLM analysis, requires no model/API credentials, and preserves a JSON report as a workflow artifact. The existing in-process evaluator remains the fast first gate; SkillSpector is a second independent analyzer, not a safety certification. See [the workflow](.github/workflows/skillspector.yml).
