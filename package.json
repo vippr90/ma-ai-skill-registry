@@ -1,6 +1,6 @@
 {
   "name": "ma-ai-skill-registry",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Local registry and trust lifecycle for MA-AI Skills",
   "type": "module",
   "engines": {

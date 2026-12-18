@@ -18,7 +18,7 @@ const report = await evaluateSkillDirectory("./my-skill");
 console.log(report.verdict, report.findings);
 ```
 
-The evaluator scans supported text files only, enforces file-count and size limits, and reports heuristic indicators such as dynamic evaluation, operating-system command execution, remote-download-to-shell patterns, credential access, instruction override attempts, and sensitive declared permissions.
+The evaluator scans supported text files, enforces file-count and size limits, and reports heuristic indicators such as dynamic evaluation, operating-system command execution, remote-download-to-shell patterns, credential access, instruction override attempts, and sensitive declared permissions.
 
 Verdicts:
 - `blocked`: critical indicator detected; do not enable.
@@ -31,10 +31,27 @@ The evaluator is static and heuristic. It does not resolve aliases, follow runti
 - `validateManifest(input, options?)` — validate manifest fields and SemVer constraints.
 - `compareVersions(a, b)` / `satisfies(version, range)` — SemVer helpers.
 - `evaluateSkillDirectory(path)` — static heuristic report; never executes package content.
+- `computeSkillDigests(directory)` — compute the Registry's canonical package and manifest SHA-256 digests for a publisher build/signing pipeline.
+- `createSkillAttestation(options)` — create an Ed25519 signature over a Skill ID, version, package digest, manifest digest, and issue time.
+- `verifySkillAttestation(attestation, options)` — verify a signature and optional expected artifact identity.
+- `new TrustStore().addKey({ keyId, publicKey })` — application-owned allowlist of trusted Ed25519 publisher keys.
 - `new SkillRegistry(root)` — local registry.
-- `registry.install(sourceDir)` — validate and copy a package; refuses duplicate IDs.
+- `registry.install(sourceDir, { attestation?, trustStore? })` — validate/copy a package; if an attestation is supplied, require a trusted key and exact digest match.
 - `registry.list()` / `registry.get(id)` — discover installed packages.
-- `registry.enable(id, { trust: true, expectedDigest, acceptFindings? })` — explicit trust + integrity check + static-evaluation gate. Critical findings always block; `acceptFindings: true` is required to acknowledge non-critical findings after review.
+- `registry.verify(id)` / `registry.getProvenance(id)` — inspect package integrity, local import metadata, publisher attestation record, and trust receipts.
+- `registry.verifyPublisherAttestation(id, trustStore)` — re-verify the recorded Ed25519 signature against the current installed bytes and an application-owned trusted key.
+- `registry.enable(id, { trust: true, expectedDigest, acceptFindings? })` — explicit local trust + integrity check + static-evaluation gate; records a digest-bound approval receipt.
 - `registry.disable(id)` / `registry.remove(id)` — lifecycle management.
+
+## Trust and provenance (v0.3)
+Each new installation records the import method (`local-directory`), registry version, import time, package SHA-256, and manifest SHA-256. The absolute source path is intentionally not retained.
+
+Each successful enable operation appends an approval receipt bound to the exact package and manifest digests, the evaluator engine/verdict/score, and a digest of its findings. `getProvenance()` checks whether these records still match the current installed bytes. Disabling a Skill revokes active enablement but preserves the historical approval receipt.
+
+Publishers may optionally attach an Ed25519 attestation. The host application maintains the trusted public-key allowlist and passes a `TrustStore` during installation. A supplied but invalid or untrusted attestation causes installation to fail. Unsigned local imports remain possible and are explicitly labelled `not-provided`.
+
+These local receipts are not signed attestations and do not establish publisher identity. A process able to modify the registry state file can rewrite local audit metadata. An Ed25519 publisher attestation proves that a trusted private key signed the stated artifact digests; it does not prove that the Skill is safe. Protect publisher private keys and distribute trusted public keys through an independently authenticated channel.
+
+Older installations are reported as `legacy-unavailable`; provenance is never fabricated retroactively.
 
 See [Manifest v1](docs/manifest-v1.md), [Security model](docs/security.md), and [Static evaluation](docs/static-evaluation.md).
